@@ -35,6 +35,9 @@ public final class SoftShape1201 {
     /** Name prefixes of a factory: its non-null result is used by the caller. */
     private static final List<String> FACTORY = List.of("create", "new", "make", "build", "of", "from", "copy", "parse", "register", "wrap",
             "instance", "builder", "with", "decode", "load", "open", "supply", "generate", "produce", "spawn");
+    /** Name prefixes of a fluent builder setter (Relics' {@code StatDataBuilder.initialValue}/{@code formatValue}, a mod's own builders): the method
+     *  answers an object, but the name says it configures the receiver and the chain continues with it; returning the receiver keeps such a chain alive. */
+    private static final List<String> SETTER = List.of("set", "with", "put", "add", "init", "format");
     private static final Set<String> SIMPLE_ARG = Set.of("java/lang/String", "net/minecraft/resources/ResourceLocation", "net/minecraft/core/BlockPos",
             "java/lang/Integer", "java/lang/Boolean", "java/lang/Long", "java/lang/Float", "java/lang/Double", "net/minecraft/core/Direction");
 
@@ -45,13 +48,23 @@ public final class SoftShape1201 {
      * @param fluent the call is non-static, the class exists and the result is a supertype of the receiver (the caller worked that out)
      * @param construction the caller is a constructor, static initializer or their lambdas
      * @param classExists the owner class exists (a call on a class 1.21.1 lacks always throws)
+     * @param receiverKnown whether the runtime receiver type is known at the site (a non-null {@code owner} in {@link SoftLink1201}): only then may a
+     *        setter-shaped call be answered with the receiver; otherwise there is nothing to return and it must not pretend to work
      */
     public static Decision decide(String name, String desc, boolean fluent, boolean construction, boolean classExists) {
+        return decide(name, desc, fluent, construction, classExists, true);
+    }
+
+    public static Decision decide(String name, String desc, boolean fluent, boolean construction, boolean classExists, boolean receiverKnown) {
         Type r = Type.getReturnType(desc);
         if (fluent) return new Decision(Treatment.FLUENT, Answer.VOID);
         if (!classExists || name.equals("<init>") || name.equals("<clinit>")) return new Decision(Treatment.THROW, Answer.VOID);
         boolean data = startsWithAny(name, DATA);
         if (r.getSort() == Type.VOID) return data ? new Decision(Treatment.THROW, Answer.VOID) : new Decision(Treatment.NOOP, Answer.VOID);
+        // a builder-style setter whose result is another object than the receiver (Relics' StatDataBuilder.initialValue/formatValue answer the
+        // builder itself, which the hierarchy check cannot prove for a nested/renamed class): the chain continues with the receiver, so return it
+        if (receiverKnown && !data && !name.equals("build") && !name.equals("create") && !startsWithAny(name, QUERY)
+                && startsWithAny(name, SETTER)) return new Decision(Treatment.FLUENT, Answer.VOID);
         if (data || startsWithAny(name, FACTORY)) return new Decision(Treatment.THROW, Answer.VOID);
         boolean query = startsWithAny(name, QUERY) && simpleArgs(desc);
         boolean primitive = r.getSort() != Type.OBJECT && r.getSort() != Type.ARRAY;
