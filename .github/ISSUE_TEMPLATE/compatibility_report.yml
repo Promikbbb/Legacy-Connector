@@ -40,7 +40,7 @@ body:
     id: legacy-version
     attributes:
       label: Legacy Minecraft version of the mod
-      description: "Beta: 1.7.10 (includes 1.7.2), 1.12.2 and 1.6.4. Alpha: 1.5.2, 1.4.7, 1.2.5, 1.11.2, Forge 1.16.5 to 1.20.1 and Beta 1.7.3. Not supported yet: 1.8 to 1.10.2 (choose Other)."
+      description: "Beta: 1.7.10 (includes 1.7.2), 1.12.2, 1.6.4, 1.5.2 and 1.4.7. Alpha: Forge 1.16.5 to 1.20.1, 1.11.2, 1.2.5 and Beta 1.7.3. Not supported yet: 1.8 to 1.10.2 (choose Other)."
       options:
         - "1.7.10"
         - "1.12.2"
@@ -96,7 +96,7 @@ body:
     id: legacyconnector-version
     attributes:
       label: Legacy Connector version / commit
-      placeholder: "0.1.0 or commit 87bace9"
+      placeholder: "0.6.0 or 0.6.0-nightly.xxx"
     validations:
       required: true
 
@@ -127,7 +127,7 @@ body:
     id: report
     attributes:
       label: legacyconnector-report.txt (attach the file)
-      description: Drag `logs/legacyconnector-report.txt` into this box. Attach the file; do not paste its text.
+      description: Drag `logs/legacyconnector-report.txt` into this box. Attach the file; do not paste its text. If you attach a `/legacyconnector report` bundle zip below, just write "in bundle zip".
       placeholder: Drag the file here (it appears as a link)
     validations:
       required: true
@@ -135,9 +135,9 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: latest.log (attach the file) and crash report
-      description: Drag `logs/latest.log` into this box, from the run where the problem happened (it is overwritten on the next launch). If the game crashed, also drag the newest file from `crash-reports/`. If GitHub refuses the file, zip it. Do not paste the log text.
-      placeholder: Drag logs/latest.log here (it appears as a link)
+      label: latest.log or /legacyconnector report bundle zip (attach the file) and crash report
+      description: Drag `logs/legacyconnector-bundle-<time>.zip` (from `/legacyconnector report`) OR `logs/latest.log` into this box, from the run where the problem happened (it is overwritten on the next launch). If the game crashed, also drag the newest file from `crash-reports/`. If GitHub refuses the file, zip it. Do not paste the log text.
+      placeholder: Drag the bundle zip or logs/latest.log here (it appears as a link)
     validations:
       required: true
   - type: checkboxes

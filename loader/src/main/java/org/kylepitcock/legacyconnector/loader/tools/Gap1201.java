@@ -417,7 +417,7 @@ public final class Gap1201 {
             for (String x : SOFT.getOrDefault(jar, Set.of())) {
                 int sp = x.indexOf(' ');
                 String sym = x.substring(sp + 1);
-                switch (x.substring(0, sp)) {
+                switch (sp < 0 ? "method" : x.substring(0, sp)) {
                     case "class" -> mc.add(sym);
                     case "method" -> mm.add(sym);
                     default -> mf.add(sym);

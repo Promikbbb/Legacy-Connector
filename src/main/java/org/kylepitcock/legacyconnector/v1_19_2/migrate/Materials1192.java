@@ -47,6 +47,17 @@ public final class Materials1192 {
         return apply(BlockBehaviour.Properties.of().mapColor(color), material);
     }
 
+    /**
+     * {@code super(material, color)} in a mod's own subclass of {@code Properties} (1.19.2's constructor, opened by access transformers): the subclass
+     * calls the private no-argument constructor, then this gives the new object what {@link #of(LegacyMaterial1192, Function)} gives a fresh one.
+     */
+    @SuppressWarnings("unchecked")
+    public static void superOf(Object properties, Object material, Object color) {
+        BlockBehaviour.Properties p = (BlockBehaviour.Properties) properties;
+        if (color != null) p.mapColor((Function<BlockState, MapColor>) color);
+        apply(p, (LegacyMaterial1192) material);
+    }
+
     /** What 1.20 moved from the material into the properties, as Mojang converted its own blocks. */
     static BlockBehaviour.Properties apply(BlockBehaviour.Properties p, LegacyMaterial1192 m) {
         if (m == LegacyMaterial1192.AIR || m == LegacyMaterial1192.STRUCTURAL_AIR) p.air();

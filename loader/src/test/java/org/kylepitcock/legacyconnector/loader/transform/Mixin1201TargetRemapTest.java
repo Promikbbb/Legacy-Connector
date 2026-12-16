@@ -88,6 +88,20 @@ class Mixin1201TargetRemapTest implements Opcodes {
         return c;
     }
 
+    /** ATM7 run 95: YUNG's API fills its own data when 1.18.2's Beardifier constructor returns; 1.21.1 builds a Beardifier through a static factory. */
+    @Test
+    void anInjectIntoAMovedConstructorTargetsTheLayersMethod_beardifier() {
+        ClassNode n = mixin("m/BeardifierMixin", "net/minecraft/world/level/levelgen/Beardifier");
+        MethodNode h = handler(n, "onInit", "(Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/chunk/ChunkAccess;" + CI + ")V", "<init>");
+        Mixin1201.Stats st = run(n);
+        assertEquals(0, st.repair.dropped, "the inject stays");
+        AnnotationNode a = h.invisibleAnnotations.get(0);
+        assertEquals(INJECT, a.desc);
+        @SuppressWarnings("unchecked")
+        List<Object> method = (List<Object>) a.values.get(a.values.indexOf("method") + 1);
+        assertEquals("lc$constructed(Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/world/level/chunk/ChunkAccess;)V", method.get(0));
+    }
+
     @Test
     void helperDerivedParameters_gameRendererRender() {
         ClassNode n = mixin("m/RenderMixin", "net/minecraft/client/renderer/GameRenderer");
@@ -324,5 +338,18 @@ class Mixin1201TargetRemapTest implements Opcodes {
             }
         }
         assertTrue(rows >= 15, "rows read: " + rows);
+    }
+
+    /** ATM9: Balm bakes its mods' models at the return of ModelBakery.bakeModels, whose sprite function became a TextureGetter. */
+    @Test
+    void spriteFunctionFromTheTextureGetter_modelBakeryBakeModels() {
+        ClassNode n = mixin("m/ModelBakeryMixin", "net/minecraft/client/resources/model/ModelBakery");
+        handler(n, "onBake", "(Ljava/util/function/BiFunction;" + CI + ")V", "bakeModels(Ljava/util/function/BiFunction;)V");
+        Mixin1201.Stats st = run(n);
+        MethodNode w = find(n, "onBake$mcc1201");
+        assertNotNull(w);
+        assertEquals("(Lnet/minecraft/client/resources/model/ModelBakery$TextureGetter;" + CI + ")V", w.desc);
+        assertEquals(1, calls(w, "spriteFunction"));
+        assertEquals(0, st.repair.dropped);
     }
 }

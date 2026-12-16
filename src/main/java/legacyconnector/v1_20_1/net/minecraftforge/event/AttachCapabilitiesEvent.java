@@ -45,7 +45,14 @@ public class AttachCapabilitiesEvent<T> extends legacyconnector.v1_20_1.net.mine
         return Collections.unmodifiableMap(caps);
     }
 
+    private final java.util.List<Runnable> listeners = new java.util.ArrayList<>();
+
+    /** Forge 1.20.1: an invalidation listener; a mod building its own CapabilityDispatcher passes {@link #getListeners()} on. */
     public void addListener(Runnable listener) {
-        // invalidation listeners are not supported: providers live as long as their object
+        listeners.add(listener);
+    }
+
+    public java.util.List<Runnable> getListeners() {
+        return Collections.unmodifiableList(listeners);
     }
 }

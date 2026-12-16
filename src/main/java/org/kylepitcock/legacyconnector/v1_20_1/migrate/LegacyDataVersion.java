@@ -70,6 +70,9 @@ public final class LegacyDataVersion {
         if (current <= era) return real;
         // the newest schema of the mod's version (its sub-versions included): DataFixUtils keys are version * 10 + sub-version
         int lastEraKey = DataFixUtils.makeKey(era + 1) - 1;
+        // a DataFixerUpper, as the game's own fixer was: mods test "instanceof DataFixerUpper" to tell the vanilla fixer from a replaced one (and
+        // turn their structure data fixing off when it is not); every call goes to the real fixer
+        if (real instanceof com.mojang.datafixers.DataFixerUpper) return new UpperView(real, era, current, lastEraKey);
         return new DataFixer() {
             @Override
             public <T> Dynamic<T> update(DSL.TypeReference type, Dynamic<T> input, int version, int newVersion) {
@@ -86,5 +89,41 @@ public final class LegacyDataVersion {
                 return "LegacyDataFixer[" + era + " -> " + current + "]";
             }
         };
+    }
+
+    /** The era view as a {@link com.mojang.datafixers.DataFixerUpper} (its own schema tables stay empty; update and schemas come from the real fixer). */
+    static final class UpperView extends com.mojang.datafixers.DataFixerUpper {
+        private final DataFixer real;
+        private final int era;
+        private final int current;
+        private final int lastEraKey;
+
+        UpperView(DataFixer real, int era, int current, int lastEraKey) {
+            super(new it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap<>(), java.util.List.of(), new it.unimi.dsi.fastutil.ints.IntAVLTreeSet());
+            this.real = real;
+            this.era = era;
+            this.current = current;
+            this.lastEraKey = lastEraKey;
+        }
+
+        @Override
+        public <T> Dynamic<T> update(DSL.TypeReference type, Dynamic<T> input, int version, int newVersion) {
+            return real.update(type, input, version, newVersion >= era ? current : newVersion);
+        }
+
+        @Override
+        public Schema getSchema(int key) {
+            return real.getSchema(key > lastEraKey ? lastEraKey : key);
+        }
+
+        @Override
+        protected com.mojang.datafixers.types.Type<?> getType(DSL.TypeReference type, int version) {
+            return getSchema(DataFixUtils.makeKey(version)).getType(type);
+        }
+
+        @Override
+        public String toString() {
+            return "LegacyDataFixer[" + era + " -> " + current + "]";
+        }
     }
 }

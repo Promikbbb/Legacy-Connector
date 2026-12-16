@@ -16,7 +16,12 @@ public final class IndexedMessageCodec {
         final int index;
         final Class<MSG> type;
         private final BiConsumer<MSG, FriendlyByteBuf> encoder;
-        private final Function<FriendlyByteBuf, MSG> decoder;
+        /**
+         * The mod's decoder as it gave it: a {@code Function}, or a {@code StreamDecoder}. 1.20.1's {@code FriendlyByteBuf.Reader} extended
+         * {@code Function<FriendlyByteBuf, T>}, so a mod passes a Reader lambda as the decoder without any conversion in its code (CC: Tweaked's message
+         * types); translated, Reader is 1.21.1's StreamDecoder, which is no Function, and calling it as one failed every message of the channel.
+         */
+        private final Object decoder;
         private final BiConsumer<MSG, Supplier<NetworkEvent.Context>> consumer;
 
         MessageHandler(int index, Class<MSG> type, BiConsumer<MSG, FriendlyByteBuf> encoder, Function<FriendlyByteBuf, MSG> decoder,
@@ -33,8 +38,17 @@ public final class IndexedMessageCodec {
             encoder.accept((MSG) message, buf);
         }
 
+        @SuppressWarnings("unchecked")
         MSG decode(FriendlyByteBuf buf) {
-            return decoder.apply(buf);
+            return decode(decoder, buf);
+        }
+
+        /** Decodes with a {@code Function} or a {@code StreamDecoder} (a translated 1.20.1 Reader passed as a Function). */
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static <MSG> MSG decode(Object decoder, FriendlyByteBuf buf) {
+            if (decoder instanceof Function f) return (MSG) f.apply(buf);
+            if (decoder instanceof net.minecraft.network.codec.StreamDecoder d) return (MSG) d.decode(buf);
+            throw new IllegalStateException("Not a message decoder: " + decoder);
         }
 
         @SuppressWarnings("unchecked")

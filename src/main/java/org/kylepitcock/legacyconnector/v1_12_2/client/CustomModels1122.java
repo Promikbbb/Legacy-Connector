@@ -133,12 +133,82 @@ public final class CustomModels1122 {
         }
     }
 
-    /** Bakes a loader model of a blockstate variant: with the variant's x/y rotation as its model state, as Forge's variant loader did. */
+    /**
+     * Bakes a loader model of a blockstate variant: with the variant's transform and x/y rotation as its model state, as Forge's variant loader
+     * did.
+     */
     private static IBakedModel bakeVariantModel(IModel model, com.google.gson.JsonObject source) {
-        var state = model.getDefaultState();
-        int x = rotation(source, "x"), y = rotation(source, "y");
-        if (x != 0 || y != 0) state = legacyconnector.v1_12_2.net.minecraft.client.renderer.block.model.ModelRotation.getModelRotation(x, y);
-        return model.bake(state, DefaultVertexFormats.BLOCK, ModelLoader.defaultTextureGetter());
+        return model.bake(variantState(model, source.get("transform"), rotation(source, "x"), rotation(source, "y")), DefaultVertexFormats.BLOCK,
+                ModelLoader.defaultTextureGetter());
+    }
+
+    /**
+     * The model state Forge's variant loader baked a variant's model with: the variant's {@code "transform"} (ForgeBlockStateV1's
+     * TransformDeserializer) and its x/y rotation; the model's own default state when the variant has neither. An OBJ model bakes the base of the
+     * transform into its vertices and answers the per-view transforms from it (Immersive Engineering's multiblock items: base scale 0.125 to
+     * 0.25, without it they drew at the size of the machine).
+     */
+    static legacyconnector.v1_12_2.net.minecraftforge.common.model.IModelState variantState(IModel model, com.google.gson.JsonElement transform, int x,
+            int y) {
+        legacyconnector.v1_12_2.net.minecraftforge.common.model.IModelState state = transformState(transform);
+        if (x != 0 || y != 0) {
+            var rotation = legacyconnector.v1_12_2.net.minecraft.client.renderer.block.model.ModelRotation.getModelRotation(x, y);
+            state = state == null ? rotation : new legacyconnector.v1_12_2.net.minecraftforge.client.model.ModelStateComposition(state, rotation);
+        }
+        return state != null ? state : model.getDefaultState();
+    }
+
+    /**
+     * A Forge 1.12 blockstate {@code "transform"} as a model state, or null for none: a name ({@code forge:default-block}, {@code x90_y180}) or an
+     * object of view transforms ({@code gui}, {@code thirdperson_righthand}, ..., and the older {@code thirdperson}/{@code firstperson}) and a base
+     * TRSR (its other keys). Every part is about the block centre, as Forge's deserializer moved it.
+     */
+    static legacyconnector.v1_12_2.net.minecraftforge.common.model.IModelState transformState(com.google.gson.JsonElement transform) {
+        if (transform == null || transform.isJsonNull()) return null;
+        if (transform.isJsonPrimitive()) {
+            return legacyconnector.v1_12_2.net.minecraftforge.client.model.ForgeBlockStateV1.Transforms.get(transform.getAsString()).orElse(null);
+        }
+        if (!transform.isJsonObject()) return null;
+        var views = new java.util.EnumMap<legacyconnector.v1_12_2.net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType,
+                legacyconnector.v1_12_2.net.minecraftforge.common.model.TRSRTransformation>(
+                legacyconnector.v1_12_2.net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType.class);
+        com.google.gson.JsonObject base = new com.google.gson.JsonObject();
+        for (var e : transform.getAsJsonObject().entrySet()) {
+            var type = viewType(e.getKey());
+            if (type == null) {
+                base.add(e.getKey(), e.getValue());
+            } else if (e.getValue().isJsonObject()) {
+                views.put(type, centred(org.kylepitcock.legacyconnector.v1_12_2.Assets1122.trsr(e.getValue().getAsJsonObject())));
+            }
+        }
+        var baseTrsr = base.size() == 0 ? legacyconnector.v1_12_2.net.minecraftforge.common.model.TRSRTransformation.identity()
+                : centred(org.kylepitcock.legacyconnector.v1_12_2.Assets1122.trsr(base));
+        if (views.isEmpty()) return baseTrsr;
+        return new legacyconnector.v1_12_2.net.minecraftforge.client.model.SimpleModelState(com.google.common.collect.ImmutableMap.copyOf(views),
+                java.util.Optional.of(baseTrsr));
+    }
+
+    private static legacyconnector.v1_12_2.net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType viewType(String key) {
+        var types = legacyconnector.v1_12_2.net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType.class;
+        return switch (key) {
+            case "thirdperson", "thirdperson_righthand" -> Enum.valueOf(types, "THIRD_PERSON_RIGHT_HAND");
+            case "thirdperson_lefthand" -> Enum.valueOf(types, "THIRD_PERSON_LEFT_HAND");
+            case "firstperson", "firstperson_righthand" -> Enum.valueOf(types, "FIRST_PERSON_RIGHT_HAND");
+            case "firstperson_lefthand" -> Enum.valueOf(types, "FIRST_PERSON_LEFT_HAND");
+            case "head" -> Enum.valueOf(types, "HEAD");
+            case "gui" -> Enum.valueOf(types, "GUI");
+            case "ground" -> Enum.valueOf(types, "GROUND");
+            case "fixed" -> Enum.valueOf(types, "FIXED");
+            default -> null;
+        };
+    }
+
+    /** A JOML matrix about the block centre as Forge's TRSR about the corner (TRSRTransformation.blockCenterToCorner). */
+    private static legacyconnector.v1_12_2.net.minecraftforge.common.model.TRSRTransformation centred(org.joml.Matrix4f j) {
+        var m = new javax.vecmath.Matrix4f(j.m00(), j.m10(), j.m20(), j.m30(), j.m01(), j.m11(), j.m21(), j.m31(), j.m02(), j.m12(), j.m22(), j.m32(),
+                j.m03(), j.m13(), j.m23(), j.m33());
+        return legacyconnector.v1_12_2.net.minecraftforge.common.model.TRSRTransformation.blockCenterToCorner(
+                new legacyconnector.v1_12_2.net.minecraftforge.common.model.TRSRTransformation(m));
     }
 
     private static int rotation(com.google.gson.JsonObject source, String key) {
@@ -205,7 +275,17 @@ public final class CustomModels1122 {
                     continue;
                 }
                 var state = org.kylepitcock.legacyconnector.v1_12_2.bridge.SubtypeBlocks1122.canonical(block.stateForMeta(variant.meta()));
-                models.put(net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state), Models1122.modern(baked));
+                BakedModel modern = Models1122.modern(baked);
+                models.put(net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(state), modern);
+                // the values that no state is saved as are drawn as the state the block reads them as (Assets1122.metaAliases)
+                int[] alias = org.kylepitcock.legacyconnector.v1_12_2.Assets1122.metaAliases(variant.block());
+                if (alias != null) {
+                    for (int m = 0; m < 16; m++) {
+                        if (m == variant.meta() || alias[m] != variant.meta()) continue;
+                        var other = org.kylepitcock.legacyconnector.v1_12_2.bridge.SubtypeBlocks1122.canonical(block.stateForMeta(m));
+                        models.put(net.minecraft.client.renderer.block.BlockModelShaper.stateToModelLocation(other), modern);
+                    }
+                }
             } catch (RuntimeException | LinkageError ex) {
                 LOG.warn("Could not bake the loader model {}:{} of {} meta {} ({}): {}", variant.ns(), variant.path(), variant.block(), variant.meta(),
                         variant.source(), ex.toString(), ex);
@@ -218,6 +298,7 @@ public final class CustomModels1122 {
         if (!anyLoader()) return;
         LoaderChildModel1122.clearOverrides();
         STATE_MODELS.clear();
+        VARIANT_OF.clear();
         bakeVariants(models);
         for (var e : Models1122.allLocations().entrySet()) {
             IModel model = load(e.getKey());
@@ -237,8 +318,13 @@ public final class CustomModels1122 {
         }
     }
 
+    /** The blockstate variant each item model of {@link #load} was set up from (its transform is the model state the item is baked with). */
+    private static final Map<IModel, ItemVariant> VARIANT_OF = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
     private static BakedModel bakeItem(IModel model) {
-        IBakedModel baked = model.bake(model.getDefaultState(), DefaultVertexFormats.ITEM, ModelLoader.defaultTextureGetter());
+        ItemVariant variant = VARIANT_OF.get(model);
+        var state = variant == null ? model.getDefaultState() : variantState(model, variant.transform(), variant.x(), variant.y());
+        IBakedModel baked = model.bake(state, DefaultVertexFormats.ITEM, ModelLoader.defaultTextureGetter());
         return baked == null ? null : Models1122.modern(baked);
     }
 
@@ -290,7 +376,7 @@ public final class CustomModels1122 {
      */
     /** The blockstate variant an item is registered at: its loader model, with the textures and custom data of the defaults and the variant. */
     private record ItemVariant(ResourceLocation model, com.google.common.collect.ImmutableMap<String, String> textures,
-            com.google.common.collect.ImmutableMap<String, String> custom) {
+            com.google.common.collect.ImmutableMap<String, String> custom, com.google.gson.JsonElement transform, int x, int y) {
         /** The model set up as Forge's variant loader did: retextured, then given the custom data (Techguns' OBJ guns need their flip-v). */
         IModel apply(IModel loaded) {
             IModel out = loaded;
@@ -325,9 +411,15 @@ public final class CustomModels1122 {
             // the defaults' textures and custom data, then the variant's own on top (Forge's ForgeBlockStateV1 merge)
             java.util.Map<String, String> textures = new java.util.LinkedHashMap<>();
             java.util.Map<String, String> custom = new java.util.LinkedHashMap<>();
+            com.google.gson.JsonElement transform = null;
+            int x = 0, y = 0;
             for (var part : new com.google.gson.JsonElement[] {json.get("defaults"), inv}) {
                 if (part == null || !part.isJsonObject()) continue;
                 var o = part.getAsJsonObject();
+                // the variant's transform and rotation replace the defaults' (the item's model state: an OBJ item's size and its views)
+                if (o.has("transform")) transform = o.get("transform");
+                if (o.has("x")) x = rotation(o, "x");
+                if (o.has("y")) y = rotation(o, "y");
                 if (o.has("textures") && o.get("textures").isJsonObject()) {
                     for (var t : o.getAsJsonObject("textures").entrySet()) if (t.getValue().isJsonPrimitive()) textures.put(t.getKey(), t.getValue().getAsString());
                 }
@@ -335,7 +427,8 @@ public final class CustomModels1122 {
                     for (var c : o.getAsJsonObject("custom").entrySet()) custom.put(c.getKey(), c.getValue().toString());
                 }
             }
-            return new ItemVariant(actual, com.google.common.collect.ImmutableMap.copyOf(textures), com.google.common.collect.ImmutableMap.copyOf(custom));
+            return new ItemVariant(actual, com.google.common.collect.ImmutableMap.copyOf(textures), com.google.common.collect.ImmutableMap.copyOf(custom),
+                    transform, x, y);
         } catch (RuntimeException | LinkageError e) {
             return null;
         }
@@ -380,7 +473,10 @@ public final class CustomModels1122 {
         }
         try {
             IModel model = ModelLoaderRegistry.getModel(location);
-            if (variant != null && model != ModelLoaderRegistry.getMissingModel()) model = variant.apply(model);
+            if (variant != null && model != ModelLoaderRegistry.getMissingModel()) {
+                model = variant.apply(model);
+                VARIANT_OF.put(model, variant);
+            }
             if (fallback != null && model == ModelLoaderRegistry.getMissingModel()) return ModelLoaderRegistry.getModel(fallback);
             return model;
         } catch (Exception | LinkageError e) {

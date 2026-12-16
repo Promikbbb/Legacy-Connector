@@ -10,7 +10,47 @@ public class GameSettings {
     public boolean fancyGraphics = true;
     /** 0 off, 1 minimum, 2 maximum (an int in 1.7.10). */
     public int ambientOcclusion = 2;
-    public int renderDistanceChunks = 8;
+    /**
+     * Phantom: the render distance in chunks, live from the modern options (it was a snapshot taken around a few hooks, so a mod reading it
+     * elsewhere saw a stale value, 8 before any hook ran). Writes go to the modern options, see {@link #mcc$set$renderDistanceChunks}.
+     */
+    @Deprecated
+    public int renderDistanceChunks;
+
+    /** 1.7.10's largest render distance: the game crashed above it without OptiFine, so mods lowered the option to it. */
+    static final int LEGACY_MAX_RENDER_DISTANCE = 16;
+
+    public static int mcc$get$renderDistanceChunks(GameSettings s) {
+        if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) return 8;
+        try {
+            return modern().getEffectiveRenderDistance();
+        } catch (RuntimeException | LinkageError e) {
+            return 8;
+        }
+    }
+
+    public static void mcc$set$renderDistanceChunks(GameSettings s, int chunks) {
+        if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) return;
+        try {
+            setRenderDistance(modern().renderDistance(), chunks);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+    }
+
+    /**
+     * A legacy write of the render distance. Lowering it to 1.7.10's maximum from above is that game's crash guard (a mod
+     * checks the option and lowers it to 16; 1.6.4's "far" is 16 too), and the modern game draws farther without crashing, so the
+     * player's larger setting stays. Any other value is set, within the modern slider's range.
+     */
+    static void setRenderDistance(net.minecraft.client.OptionInstance<Integer> option, int chunks) {
+        if (keepsLargerDistance(option.get(), chunks)) return;
+        option.set(Math.max(2, Math.min(32, chunks)));
+    }
+
+    /** Whether a legacy write of {@code chunks} is 1.7.10's crash guard on a {@code current} distance the modern game can draw. */
+    static boolean keepsLargerDistance(int current, int chunks) {
+        return chunks == LEGACY_MAX_RENDER_DISTANCE && current > LEGACY_MAX_RENDER_DISTANCE;
+    }
     public int particleSetting = 0;
     public float gammaSetting = 0.0F;
     /** Phantom: 1.7.10 third-person camera mode (0 first-person, 1 third-person back, 2 third-person front). */
@@ -377,7 +417,7 @@ public class GameSettings {
             case FOV -> o.fov().set(Math.round(value));
             case GAMMA -> o.gamma().set((double) value);
             case SENSITIVITY -> o.sensitivity().set((double) value);
-            case RENDER_DISTANCE -> o.renderDistance().set(Math.round(value));
+            case RENDER_DISTANCE -> setRenderDistance(o.renderDistance(), Math.round(value));
             case FRAMERATE_LIMIT -> o.framerateLimit().set(Math.round(value));
             case CHAT_OPACITY -> o.chatOpacity().set((double) value);
             case CHAT_SCALE -> o.chatScale().set((double) value);

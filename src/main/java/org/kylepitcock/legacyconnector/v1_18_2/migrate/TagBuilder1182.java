@@ -1,7 +1,10 @@
 package org.kylepitcock.legacyconnector.v1_18_2.migrate;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonSyntaxException;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,7 +55,7 @@ public class TagBuilder1182 extends ArrayList<TagLoader.EntryWithSource> {
         return hosting() ? (Function) key -> new TagBuilder1182() : original;
     }
 
-    static boolean hosting() {
+    public static boolean hosting() {
         Boolean on = enabled;
         if (on == null) {
             String v = org.kylepitcock.legacyconnector.core.LegacyConfig.currentValue("experimental.forge1201", "true");
@@ -127,6 +130,46 @@ public class TagBuilder1182 extends ArrayList<TagLoader.EntryWithSource> {
         for (TagEntry e : file.entries()) super.add(new TagLoader.EntryWithSource(e, source));
         for (TagEntry e : file.remove()) super.add(new TagLoader.EntryWithSource(e, source, true));
         return this;
+    }
+
+    /**
+     * 1.18.2's {@code Tag.Builder.parseEntry(JsonElement)} (private there): one value of a tag file as an entry, the way 1.21.1 reads it, an error for
+     * anything else. Mods that add entry kinds of their own ({@link LegacyTagEntry1182}) inject at its head and return their entry for their
+     * {@code "type"}; {@link #parseTagFile} reads a tag file 1.21.1 could not read through it.
+     */
+    public static TagEntry parseEntry(JsonElement json) {
+        return TagEntry.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow(JsonSyntaxException::new);
+    }
+
+    /**
+     * A tag file the way 1.18.2's {@code Tag.Builder.addFromJson} read it: each value on its own ({@link #parseEntry}, where 1.18.2 mods add their
+     * own entry kinds), NeoForge's {@code remove} list likewise. {@code TagLoader.load} asks this when 1.21.1's {@code TagFile.CODEC} cannot read a file
+     * (TagLoaderLegacyBuilderMixin); the vanilla error stands when this fails too.
+     */
+    public static DataResult<TagFile> parseTagFile(JsonElement json) {
+        return parseTagFile(json, TagBuilder1182::parseEntry);
+    }
+
+    static DataResult<TagFile> parseTagFile(JsonElement json, Function<JsonElement, TagEntry> entries) {
+        try {
+            if (!json.isJsonObject()) return DataResult.error(() -> "Not a tag file: " + json);
+            JsonObject obj = json.getAsJsonObject();
+            boolean replace = obj.has("replace") && obj.get("replace").getAsBoolean();
+            return DataResult.success(new TagFile(entries(obj, "values", entries), replace, entries(obj, "remove", entries)));
+        } catch (RuntimeException e) {
+            return DataResult.error(() -> "Not a legacy tag file either: " + e.getMessage());
+        }
+    }
+
+    private static List<TagEntry> entries(JsonObject obj, String key, Function<JsonElement, TagEntry> parser) {
+        List<TagEntry> out = new ArrayList<>();
+        if (!obj.has(key)) {
+            if (key.equals("values")) throw new JsonSyntaxException("Missing values");
+            return out;
+        }
+        JsonArray array = obj.getAsJsonArray(key);
+        for (JsonElement e : array) out.add(java.util.Objects.requireNonNull(parser.apply(e), "entry"));
+        return out;
     }
 
     /** 1.18.2's {@code serializeToJson()}: the tag file of this builder ({@code replace} always written, as 1.18.2 did). */

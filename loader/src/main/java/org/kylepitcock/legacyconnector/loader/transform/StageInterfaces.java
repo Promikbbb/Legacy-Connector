@@ -62,7 +62,8 @@ public final class StageInterfaces {
                         if (in == null) continue;
                         for (String l : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
                             String name = l.strip();
-                            if (!name.isEmpty() && !name.startsWith("#")) out.add(name);
+                            if (name.isEmpty() || name.startsWith("#")) continue;
+                            out.add(name.split("\\s+")[0]);
                         }
                     } catch (IOException e) {
                         throw new IllegalStateException("Corrupt table " + stage.resource(file), e);
@@ -71,6 +72,55 @@ public final class StageInterfaces {
             }
             return Set.copyOf(out);
         });
+    }
+
+    /**
+     * For the interfaces that became classes on the way from {@code source} ({@code mc-uninterfaces.txt}): the layer's abstract class a mod class that
+     * implemented one extends instead, where the table names one (second column).
+     */
+    static Map<String, String> adaptersOf(String source) {
+        return ADAPTERS.computeIfAbsent(source, v -> {
+            Map<String, String> out = new java.util.HashMap<>();
+            for (ForwardStage stage : ForwardStage.chainFrom(v)) {
+                try (InputStream in = stage.open(UNINTERFACES)) {
+                    if (in == null) continue;
+                    for (String l : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                        String[] f = l.strip().split("\\s+");
+                        if (f.length >= 2 && !f[0].startsWith("#")) out.put(f[0], f[1]);
+                    }
+                } catch (IOException e) {
+                    throw new IllegalStateException("Corrupt table " + stage.resource(UNINTERFACES), e);
+                }
+            }
+            return Map.copyOf(out);
+        });
+    }
+
+    private static final Map<String, Map<String, String>> ADAPTERS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * A mod class (directly below Object) that implemented an interface which is an abstract class now extends the layer's adapter for it, so it still is
+     * one: its {@code super()} goes to the adapter's constructor, its old methods are the adapter's abstract ones (1.18.2's {@code StructurePlacement}:
+     * Structure Gel's placements, handed to {@code new StructureSet(...)}). {@link #applyClasses} then drops the interface. Returns 1 when it moved.
+     */
+    static int adopt(ClassNode node, Map<String, String> adapters) {
+        if (adapters.isEmpty() || node.interfaces == null || (node.access & Opcodes.ACC_INTERFACE) != 0 || !"java/lang/Object".equals(node.superName)) return 0;
+        String adapter = null;
+        for (String i : node.interfaces) if (adapters.containsKey(i)) adapter = adapters.get(i);
+        if (adapter == null) return 0;
+        node.superName = adapter;
+        for (MethodNode m : node.methods) {
+            if (!m.name.equals("<init>") || m.instructions == null) continue;
+            for (AbstractInsnNode insn = m.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESPECIAL || !call.owner.equals("java/lang/Object") || !call.name.equals("<init>")) continue;
+                AbstractInsnNode prev = call.getPrevious();
+                while (prev != null && prev.getOpcode() < 0) prev = prev.getPrevious();
+                if (prev != null && prev.getOpcode() == Opcodes.DUP) continue;   // new Object() inside the constructor
+                call.owner = adapter;
+                break;
+            }
+        }
+        return 1;
     }
 
     /** For the classes that became interfaces on the way from {@code source}: the class that took their place, where the table names one. */
@@ -105,7 +155,7 @@ public final class StageInterfaces {
 
     /** Fixes the calls and handles of one class (names already the host's); returns how many changed. */
     static int apply(ClassNode node, String source) {
-        return reparent(node, successors(source)) + apply(node, of(source)) + applyClasses(node, classesOf(source));
+        return reparent(node, successors(source)) + apply(node, of(source)) + adopt(node, adaptersOf(source)) + applyClasses(node, classesOf(source));
     }
 
     /**

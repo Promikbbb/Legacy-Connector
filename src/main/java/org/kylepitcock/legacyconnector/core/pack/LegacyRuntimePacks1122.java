@@ -57,6 +57,10 @@ public final class LegacyRuntimePacks1122 extends AbstractPackResources {
     @Override public Set<String> getNamespaces(PackType type) {
         Set<String> result = new HashSet<>();
         if (type == PackType.CLIENT_RESOURCES) {
+            // Another mod (e.g. respackopts) can scan and open packs inside Minecraft.<init> before the client render target exists.
+            // No 1.12.2 mod has registered runtime extra packs yet at that point; avoid initializing the 1.12.2 Minecraft shim early.
+            net.minecraft.client.Minecraft modernMc = net.minecraft.client.Minecraft.getInstance();
+            if (modernMc == null || modernMc.getMainRenderTarget() == null) return result;
             try {
                 for (String domain : legacyconnector.v1_12_2.net.minecraft.client.Minecraft.getMinecraft().mcc$runtimeExtraPackDomains())
                     if (ResourceLocation.isValidNamespace(domain)) result.add(domain);

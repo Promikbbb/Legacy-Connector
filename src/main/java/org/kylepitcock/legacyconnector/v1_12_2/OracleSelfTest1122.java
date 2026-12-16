@@ -428,6 +428,19 @@ public final class OracleSelfTest1122 {
             check(k, name, "getLightOpacity" + q, () -> o.getLightOpacity(os), () -> s.getLightOpacity(ss));
             check(k, name, "getUseNeighborBrightness" + q, () -> o.getUseNeighborBrightness(os), () -> s.getUseNeighborBrightness(ss));
             check(k, name, "getMaterial" + q, () -> o.getMaterial(os), () -> s.getMaterial(ss));
+            // the state's own answer: 1.12's IBlockState.getMaterial asked the block (the shim's state read the material field: fences were ROCK)
+            check(k, name, "stateMaterial" + q, os::getMaterial, ss::getMaterial);
+            // what a structure piece places (StructureComponent.setBlockState turns every state): the metadata of the turned state
+            for (var r : legacyconnector.v1_12_2.net.minecraft.util.Rotation.values()) {
+                if (r == legacyconnector.v1_12_2.net.minecraft.util.Rotation.NONE) continue;
+                check(k, name, "withRotation/" + r.name().toLowerCase(java.util.Locale.ROOT) + q,
+                        () -> o.getMetaFromState(o.withRotation(os, r)), () -> s.getMetaFromState(s.withRotation(ss, r)));
+            }
+            for (var mi : legacyconnector.v1_12_2.net.minecraft.util.Mirror.values()) {
+                if (mi == legacyconnector.v1_12_2.net.minecraft.util.Mirror.NONE) continue;
+                check(k, name, "withMirror/" + mi.name().toLowerCase(java.util.Locale.ROOT) + q,
+                        () -> o.getMetaFromState(o.withMirror(os, mi)), () -> s.getMetaFromState(s.withMirror(ss, mi)));
+            }
             check(k, name, "getPushReaction" + q, () -> o.getPushReaction(os), () -> s.getPushReaction(ss));
             check(k, name, "canProvidePower" + q, () -> o.canProvidePower(os), () -> s.canProvidePower(ss));
             check(k, name, "hasComparatorInputOverride" + q, () -> o.hasComparatorInputOverride(os), () -> s.hasComparatorInputOverride(ss));
@@ -474,6 +487,25 @@ public final class OracleSelfTest1122 {
             check(k, name, "getBlockHardness" + q, () -> o.getBlockHardness(os, world, at), () -> s.getBlockHardness(placed, world, at));
             check(k, name, "comparator" + q, () -> o.getComparatorInputOverride(os, world, at), () -> s.getComparatorInputOverride(placed, world, at));
             check(k, name, "getMapColorAt" + q, () -> o.getMapColor(os, ov, at), () -> s.getMapColor(placed, world, at));
+            check(k, name, "isLadder" + q, () -> o.isLadder(os, ov, at, null), () -> s.isLadder(placed, world, at, null));
+            // every collision box (stairs, fences, cauldrons and hoppers have several), from the actual state
+            var mask = new legacyconnector.v1_12_2.net.minecraft.util.math.AxisAlignedBB(at.getX() - 1, at.getY() - 1, at.getZ() - 1, at.getX() + 2, at.getY() + 2, at.getZ() + 2);
+            check(k, name, "collisionBoxes" + q, () -> {
+                List<legacyconnector.v1_12_2.net.minecraft.util.math.AxisAlignedBB> boxes = new ArrayList<>();
+                o.addCollisionBoxToList(o.getActualState(os, ov, at), world, at, mask, boxes, null, true);
+                return boxes;
+            }, () -> {
+                List<legacyconnector.v1_12_2.net.minecraft.util.math.AxisAlignedBB> boxes = new ArrayList<>();
+                s.addCollisionBoxToList(placed, world, at, mask, boxes, null, false);
+                return boxes;
+            });
+            for (EnumFacing f : EnumFacing.values()) {
+                String side = q + "/" + f.name().toLowerCase(java.util.Locale.ROOT);
+                // what an item placing the block against that face asks (logs take the axis, stairs and ladders the facing)
+                check(k, name, "getStateForPlacement" + side, () -> o.getMetaFromState(o.getStateForPlacement(world, at, f, 0.5F, 0.5F, 0.5F, o.getMetaFromState(os), null)),
+                        () -> s.getMetaFromState(s.getStateForPlacement(world, at, f, 0.5F, 0.5F, 0.5F, s.getMetaFromState(ss), null)));
+                check(k, name, "canConnectRedstone" + side, () -> o.canConnectRedstone(os, ov, at, f), () -> s.canConnectRedstone(placed, world, at, f));
+            }
             for (EnumFacing f : EnumFacing.values()) {
                 String side = q + "/" + f.name().toLowerCase(java.util.Locale.ROOT);
                 check(k, name, "getBlockFaceShape" + side, () -> o.getBlockFaceShape(ov, os, at, f), () -> s.getBlockFaceShape(world, placed, at, f));

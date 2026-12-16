@@ -115,6 +115,9 @@ final class Worldgen1165 {
             JsonObject placed = new JsonObject();
             placed.add("feature", p.feature() instanceof JsonObject ? new JsonPrimitive(id) : p.feature());
             JsonArray mods = p.placement().deepCopy();
+            if (p.feature() instanceof JsonObject inline && hasDeepslateTwinTarget(inline)) {
+                extendOreHeightBelowZero(mods);
+            }
             mods.add(type("minecraft:biome"));
             placed.add("placement", mods);
             out.put(path(id, "placed_feature"), json(placed));
@@ -219,19 +222,65 @@ final class Worldgen1165 {
             return inline;
         }
 
+        private JsonArray buildOreTargets(JsonElement rawTarget, JsonElement rawState) {
+            JsonArray targets = new JsonArray();
+            String twinBlockId = deepslateTwinFor(rawTarget, rawState);
+            if (twinBlockId != null) {
+                JsonObject stoneRule = new JsonObject();
+                stoneRule.addProperty("predicate_type", "minecraft:tag_match");
+                stoneRule.addProperty("tag", "minecraft:stone_ore_replaceables");
+                JsonObject stoneTarget = new JsonObject();
+                stoneTarget.add("target", stoneRule);
+                stoneTarget.add("state", rawState);
+                targets.add(stoneTarget);
+
+                JsonObject deepRule = new JsonObject();
+                deepRule.addProperty("predicate_type", "minecraft:tag_match");
+                deepRule.addProperty("tag", "minecraft:deepslate_ore_replaceables");
+                JsonObject deepState = new JsonObject();
+                deepState.addProperty("Name", twinBlockId);
+                JsonObject deepTarget = new JsonObject();
+                deepTarget.add("target", deepRule);
+                deepTarget.add("state", deepState);
+                targets.add(deepTarget);
+                return targets;
+            }
+            JsonObject single = new JsonObject();
+            single.add("target", rawTarget);
+            single.add("state", rawState);
+            targets.add(single);
+            return targets;
+        }
+
+        private String deepslateTwinFor(JsonElement rawTarget, JsonElement rawState) {
+            if (!isOverworldStoneTarget(rawTarget)) return null;
+            if (!(rawState instanceof JsonObject stateObj)) return null;
+            String blockName = str(stateObj, "Name");
+            if (blockName == null || !blockName.contains(":")) return null;
+            String[] parts = blockName.split(":", 2);
+            String ns = parts[0];
+            String path = parts[1];
+            if (ns.equals("minecraft") || ns.equals("neoforge")) return null;
+            if (!isStoneOrePath(path)) return null;
+            if (entries.containsKey("assets/" + ns + "/blockstates/" + path + "_deepslate.json")
+                    || entries.containsKey("assets/" + ns + "/blockstates/deepslate_" + path + ".json")) {
+                return null;
+            }
+            return ns + ":" + path + "_deepslate";
+        }
+
         /** One innermost 1.16 feature in 1.21's form, or null (lost). */
         JsonObject feature(String type, JsonObject config) {
             JsonObject c = intProviders(config.deepCopy()).getAsJsonObject();
             String t = type;
             switch (type) {
                 case "minecraft:ore", "minecraft:no_surface_ore" -> {
-                    JsonObject target = new JsonObject();
-                    target.add("target", c.remove("target"));
-                    target.add("state", c.remove("state"));
-                    JsonArray targets = new JsonArray();
-                    targets.add(target);
-                    c.add("targets", targets);
-                    c.addProperty("discard_chance_on_air_exposure", type.equals("minecraft:no_surface_ore") ? 1.0 : 0.0);
+                    if (c.has("target") || c.has("state") || !c.has("targets")) {
+                        c.add("targets", buildOreTargets(c.remove("target"), c.remove("state")));
+                    }
+                    if (!c.has("discard_chance_on_air_exposure")) {
+                        c.addProperty("discard_chance_on_air_exposure", type.equals("minecraft:no_surface_ore") ? 1.0 : 0.0);
+                    }
                     t = "minecraft:ore";
                 }
                 case "minecraft:random_patch", "minecraft:flower", "minecraft:no_bonemeal_flower" -> c = randomPatch(c);
@@ -866,6 +915,88 @@ final class Worldgen1165 {
 
     private static void add(JsonArray list, JsonElement e) {
         if (!list.contains(e)) list.add(e);
+    }
+
+    private static final Set<String> NON_STONE_ORE_TOKENS = Set.of(
+            "deepslate", "nether", "end", "endstone", "blackstone", "basalt", "sand", "sandstone", "gravel", "dirt",
+            "obsidian", "tuff", "soul", "crimson", "warped", "magma", "ice", "snow", "clay", "terracotta", "mud",
+            "netherrack", "hell",
+            "block", "brick", "bricks", "slab", "stair", "stairs", "wall", "fence", "door", "trapdoor", "button",
+            "pressure", "plate", "berry", "berries", "bush", "shrub", "sapling", "leaves", "log", "wood", "planks",
+            "fluid", "liquid", "molten", "tank", "machine", "generator", "miner", "crusher", "washer", "processor",
+            "furnace", "smelter", "chest", "crate", "barrel", "frame", "casing", "coil", "cable", "pipe", "wire",
+            "lamp", "lantern", "torch", "sign", "banner", "carpet", "bed", "head", "skull", "flower", "crop",
+            "plant", "vine", "moss", "mushroom", "ingot", "nugget", "dust", "raw", "chunk", "crushed", "shard",
+            "crystal", "gem", "cluster", "bud", "budding", "storage", "compact", "compressed", "pillar", "tile",
+            "tiles", "chiseled", "polished", "cut", "smooth", "infested");
+
+    private static boolean isStoneOrePath(String path) {
+        if (path == null || path.isEmpty()) return false;
+        String[] tokens = path.toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9]+");
+        boolean hasOre = false;
+        for (String t : tokens) {
+            if (t.isEmpty()) continue;
+            if (t.equals("ore") || t.equals("ores")) hasOre = true;
+            if (NON_STONE_ORE_TOKENS.contains(t)) return false;
+        }
+        return hasOre;
+    }
+
+    private static boolean isOverworldStoneTarget(JsonElement rawTarget) {
+        if (!(rawTarget instanceof JsonObject o)) return false;
+        String pred = withNamespace(str(o, "predicate_type"));
+        if (pred.equals("minecraft:tag_match")) {
+            String tag = withNamespace(str(o, "tag"));
+            return tag.equals("minecraft:base_stone_overworld")
+                    || tag.equals("minecraft:stone_ore_replaceables")
+                    || tag.equals("minecraft:natural_stone");
+        }
+        if (pred.equals("minecraft:block_match")) {
+            return withNamespace(str(o, "block")).equals("minecraft:stone");
+        }
+        return false;
+    }
+
+    private static boolean hasDeepslateTwinTarget(JsonObject configured) {
+        if (!"minecraft:ore".equals(withNamespace(str(configured, "type")))) return false;
+        if (!(configured.get("config") instanceof JsonObject cfg)) return false;
+        if (!(cfg.get("targets") instanceof JsonArray targets)) return false;
+        for (JsonElement el : targets) {
+            if (!(el instanceof JsonObject entry)) continue;
+            if (!(entry.get("target") instanceof JsonObject rule)) continue;
+            if ("minecraft:deepslate_ore_replaceables".equals(withNamespace(str(rule, "tag")))) return true;
+        }
+        return false;
+    }
+
+    private static void extendOreHeightBelowZero(JsonArray mods) {
+        double scale = 1.0;
+        boolean extended = false;
+        for (JsonElement el : mods) {
+            if (!(el instanceof JsonObject mod)) continue;
+            if (!"minecraft:height_range".equals(withNamespace(str(mod, "type")))) continue;
+            if (!(mod.get("height") instanceof JsonObject h)) continue;
+            if (!(h.get("min_inclusive") instanceof JsonObject minObj) || !minObj.has("absolute")) continue;
+            if (!(h.get("max_inclusive") instanceof JsonObject maxObj) || !maxObj.has("absolute")) continue;
+            int min = minObj.get("absolute").getAsInt();
+            int max = maxObj.get("absolute").getAsInt();
+            if (min < 0 || min > 32 || max <= min || max > 128) continue;
+            JsonObject bottom = new JsonObject();
+            bottom.addProperty("above_bottom", 0);
+            h.add("min_inclusive", bottom);
+            scale = Math.max(1.0, Math.min(4.0, (max - (-64)) / (double) Math.max(1, max - min)));
+            extended = true;
+        }
+        if (!extended || scale <= 1.01) return;
+        for (JsonElement el : mods) {
+            if (!(el instanceof JsonObject mod)) continue;
+            if (!"minecraft:count".equals(withNamespace(str(mod, "type")))) continue;
+            JsonElement count = mod.get("count");
+            if (count instanceof JsonPrimitive p && p.isNumber()) {
+                int scaled = Math.max(1, (int) Math.round(p.getAsInt() * scale));
+                mod.addProperty("count", scaled);
+            }
+        }
     }
 
     static String withNamespace(String id) {

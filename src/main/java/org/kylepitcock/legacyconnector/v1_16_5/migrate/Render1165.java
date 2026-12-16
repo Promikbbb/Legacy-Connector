@@ -414,4 +414,14 @@ public final class Render1165 {
     public static net.minecraft.client.particle.TerrainParticle particleAt(net.minecraft.client.particle.TerrainParticle particle, net.minecraft.core.BlockPos pos) {
         return particle;
     }
+
+    /** 1.16 {@code new VertexBuffer(VertexFormat)}: 1.17+ takes {@code VertexBuffer.Usage} instead of the format. */
+    public static com.mojang.blaze3d.vertex.VertexBuffer newVertexBuffer(com.mojang.blaze3d.vertex.VertexFormat format) {
+        return new com.mojang.blaze3d.vertex.VertexBuffer(com.mojang.blaze3d.vertex.VertexBuffer.Usage.STATIC);
+    }
+
+    /** 1.16 {@code new Framebuffer(w, h, useDepth, clearError)}: 1.17+ made {@code RenderTarget} abstract and moved the concrete constructor to {@code TextureTarget}. */
+    public static com.mojang.blaze3d.pipeline.RenderTarget newRenderTarget(int width, int height, boolean useDepth, boolean clearError) {
+        return new com.mojang.blaze3d.pipeline.TextureTarget(width, height, useDepth, clearError);
+    }
 }

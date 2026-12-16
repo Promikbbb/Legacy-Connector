@@ -11,6 +11,9 @@ net/minecraft/world/level/levelgen/feature/IcePatchFeature	net/minecraft/world/l
 # loader creates its lists as TagBuilder1182: TagLoaderLegacyBuilderMixin); 1.21.1's TagBuilder is only the data-generation builder
 net/minecraft/tags/Tag$Builder	org/kylepitcock/legacyconnector/v1_18_2/migrate/TagBuilder1182	hand
 net/minecraft/tags/Tag$BuilderEntry	net/minecraft/tags/TagLoader$EntryWithSource	hand
+# Tag (a tag's resolved values) is gone from 1.19 on; mods still meet it as the tag lookup of their own Tag.Entry kinds (LegacyTagEntry1182). The
+# same stand-in as stage A2's row (1.17.1 jars arrive here already renamed)
+net/minecraft/tags/Tag	org/kylepitcock/legacyconnector/v1_17_1/migrate/Tag1171	hand
 net/minecraft/network/syncher/EntityDataSerializers$10	net/minecraft/network/syncher/EntityDataSerializers$10	hand
 net/minecraft/client/gui/chat/ChatListener	net/minecraft/client/gui/chat/ChatListener	hand
 net/minecraft/client/gui/screens/worldselection/WorldPreset	net/minecraft/client/gui/screens/worldselection/WorldPreset	hand
@@ -129,3 +132,4 @@ net/minecraft/world/level/levelgen/structure/pieces/PieceGenerator$Context	org/k
 net/minecraft/world/level/levelgen/structure/PostPlacementProcessor	org/kylepitcock/legacyconnector/v1_18_2/world/structure/PostPlacementProcessor1182	hand
 net/minecraft/world/level/levelgen/feature/configurations/JigsawConfiguration	org/kylepitcock/legacyconnector/v1_18_2/world/structure/JigsawConfiguration1182	hand
 net/minecraft/world/level/levelgen/structure/pools/JigsawPlacement$PieceFactory	org/kylepitcock/legacyconnector/v1_18_2/world/structure/JigsawPlacement1182$PieceFactory	hand
+net/minecraft/world/level/chunk/FeatureAccess	net/minecraft/world/level/chunk/StructureAccess	hand

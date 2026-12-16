@@ -125,7 +125,11 @@ public final class RegisterOrder1201 {
             if (late != null) rerun(late);
             if (release != null) release(release);
             if (data != null) deliverData(data);
+            // the enchantment registration repeated under the vanilla key reaches only the listeners that registered nothing the first time
+            if (org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyEnchantments.skipRepeat(self, re)) return;
+            int enchantmentsBefore = org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyEnchantments.sizeIfFirst(re);
             listener.accept(event);
+            org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyEnchantments.afterFirst(self, re, enchantmentsBefore);
             if (dataNow) for (RegisterEvent e : dataEvents()) self.accept(e);
         };
     }

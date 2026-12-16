@@ -40,3 +40,8 @@ net/minecraft/data/worldgen/SurfaceBuilders	SOUL_SAND_VALLEY	Lorg/kylepitcock/le
 net/minecraft/data/worldgen/SurfaceBuilders	SWAMP	Lorg/kylepitcock/legacyconnector/v1_16_5/migrate/ConfiguredSurfaceBuilder1165;	-	none-name	org/kylepitcock/legacyconnector/v1_16_5/migrate/ConfiguredSurfaceBuilder1165.named
 net/minecraft/data/worldgen/SurfaceBuilders	WARPED_FOREST	Lorg/kylepitcock/legacyconnector/v1_16_5/migrate/ConfiguredSurfaceBuilder1165;	-	none-name	org/kylepitcock/legacyconnector/v1_16_5/migrate/ConfiguredSurfaceBuilder1165.named
 net/minecraft/data/worldgen/SurfaceBuilders	WOODED_BADLANDS	Lorg/kylepitcock/legacyconnector/v1_16_5/migrate/ConfiguredSurfaceBuilder1165;	-	none-name	org/kylepitcock/legacyconnector/v1_16_5/migrate/ConfiguredSurfaceBuilder1165.named
+# 1.17 renamed the single-block replacement feature (1.16 used it for emerald ore; same configuration)
+net/minecraft/world/level/levelgen/feature/Feature	EMERALD_ORE	Lnet/minecraft/world/level/levelgen/feature/Feature;	REPLACE_SINGLE_BLOCK	Lnet/minecraft/world/level/levelgen/feature/Feature;	-
+# 1.18 dropped the underwater carvers (the ordinary ones reach water now)
+net/minecraft/world/level/levelgen/carver/WorldCarver	UNDERWATER_CANYON	Lnet/minecraft/world/level/levelgen/carver/WorldCarver;	CANYON	Lnet/minecraft/world/level/levelgen/carver/WorldCarver;	-
+net/minecraft/world/level/levelgen/carver/WorldCarver	UNDERWATER_CAVE	Lnet/minecraft/world/level/levelgen/carver/WorldCarver;	CAVE	Lnet/minecraft/world/level/levelgen/carver/WorldCarver;	-

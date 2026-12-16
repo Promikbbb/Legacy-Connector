@@ -18,7 +18,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 public final class Round16Compat {
     private Round16Compat() {}
 
-    private static final ResourceLocation UNKNOWN_RECIPE_ID = ResourceLocation.withDefaultNamespace("legacy_unknown_recipe");
+    static final ResourceLocation UNKNOWN_RECIPE_ID = ResourceLocation.withDefaultNamespace("legacy_unknown_recipe");
 
     // ------------------------------------------------------------------ entity size
 

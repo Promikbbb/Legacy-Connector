@@ -29,9 +29,15 @@ public class BlockNewLeaf extends BlockLeaves {
         }
     }
 
+    /** The sapling's metadata (acacia 4, dark oak 5), as 1.12; the leaf item's own subtype is the variant minus 4. */
     @Override
     public int damageDropped(IBlockState state) {
-        return state.getValue(VARIANT).getMetadata() - 4;
+        return state.getValue(VARIANT).getMetadata();
+    }
+
+    @Override
+    public ItemStack getItem(legacyconnector.v1_12_2.net.minecraft.world.World world, BlockPos pos, IBlockState state) {
+        return new ItemStack(this, 1, state.getValue(VARIANT).getMetadata() - 4);
     }
 
     @Override

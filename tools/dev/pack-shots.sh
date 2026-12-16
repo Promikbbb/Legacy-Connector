@@ -14,7 +14,7 @@
 # Env (defaults in brackets): PACK (required), NAME [pack folder name], MC [] (put top-level non-NeoForge jars into mods/<MC>/, e.g. 1.20.1),
 # CONFIG [] (another config folder; the pack's config/, defaultconfigs/, kubejs/ are copied anyway), BLOCKS [6] ITEMS [6] STANDS [6] (per mod; STANDS=0 leaves the armor stand shots out), MODS [] (comma list of mod ids), SKIP [] (shotSkip), SKIP_BLOCKS [] (shotSkipBlocks: mods whose block showcase is left out), TOUR [0], RD [4],
 # WORLD [minecraft:flat], SEED [20241022], SCENARIO [full], PACE [ready], WIDTH/HEIGHT [640x360], HEAP [10G], NOPERF [] (no performance mods),
-# PERFMODS [run-perfmods], JAVA [] (java executable for the client, default the captured one), JVM_EXTRA [] (more JVM arguments, e.g. -XX:StartFlightRecording=...), STALL [600] (s without log growth before the
+# PERFMODS [run-perfmods], JAVA [] (java executable for the client, default the captured one), GC_ARGS [-XX:+UseG1GC] (collector flags), HEAP_MIN [1G] (initial heap), JVM_EXTRA [] (more JVM arguments, e.g. -XX:StartFlightRecording=...), STALL [600] (s without log growth before the
 # game is stopped), MAXRUN [7200] (s), FRESH_WORLD [] (1: a new world even if one is kept), BUILD [] (1: Gradle writes the launch command again).
 set -u
 cd "$(dirname "$0")/../.." || exit 1
@@ -88,7 +88,10 @@ fi
 # ---- the java command: the captured one, with this run's heap and shot properties after the captured argument file
 shots_dir="$GAME/shots"; rm -rf "$shots_dir"; mkdir -p "$shots_dir"
 sc="${LEGACYCONNECTOR_SHARED_CACHE:-$HOME/.cache/legacyconnector/translations}"; mkdir -p "$sc"
-props=(-Xmx"$HEAP" -Xms1G -XX:+UseG1GC
+# GC_ARGS replaces the collector flags (e.g. "-XX:+UseZGC" on Java 21+), HEAP_MIN the initial heap; JVM_EXTRA adds anything else
+# shellcheck disable=SC2206
+gc=(${GC_ARGS:--XX:+UseG1GC})
+props=(-Xmx"$HEAP" -Xms"${HEAP_MIN:-1G}" "${gc[@]}"
   -Dlegacyconnector.screenshotTest=true -Dlegacyconnector.shotScenario="${SCENARIO:-full}" -Dlegacyconnector.shotWorldType="${WORLD:-minecraft:flat}"
   -Dlegacyconnector.shotTour="${TOUR:-0}" -Dlegacyconnector.shotRenderDistance="${RD:-4}" -Dlegacyconnector.shotBlocksPerMod="${BLOCKS:-6}"
   -Dlegacyconnector.shotItemsPerMod="${ITEMS:-6}" -Dlegacyconnector.shotStandsPerMod="${STANDS:-6}" -Dlegacyconnector.shotPace="${PACE:-ready}" -Dlegacyconnector.shotSeed="${SEED:-20241022}"

@@ -57,6 +57,34 @@ public final class Structures1182 {
         return VIEWS.computeIfAbsent(type, VanillaStructureFeature1182::new);
     }
 
+    /**
+     * {@code ((ConfiguredStructureFeature) structure).feature} of 1.18.2 code (loader {@code StructureFeatureRead1182Pass}): a 1.18.2 structure's own
+     * feature, any other structure's type as a 1.18.2 feature ({@link #feature}); null for null.
+     */
+    public static StructureFeature1182<?> featureOf(net.minecraft.world.level.levelgen.structure.Structure structure) {
+        if (structure == null) return null;
+        if (structure instanceof ConfiguredStructureFeature1182<?> own) return own.feature;
+        return feature(structure.type());
+    }
+
+    /**
+     * {@code StructureFeatureManager.startsForFeature(sectionPos, predicate)} (1.18.2): 1.19 named it {@code startsForStructure} and keyed it by the chunk.
+     * The predicate was written for 1.18.2 configured features, so its translated form casts to {@link ConfiguredStructureFeature1182}: a structure that
+     * is no such feature (vanilla's, a native mod's) is asked too, and counts as not matching where the predicate cannot take it.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static java.util.List<net.minecraft.world.level.levelgen.structure.StructureStart> startsForFeature(net.minecraft.world.level.StructureManager manager,
+            net.minecraft.core.SectionPos section, java.util.function.Predicate predicate) {
+        java.util.function.Predicate<net.minecraft.world.level.levelgen.structure.Structure> p = structure -> {
+            try {
+                return predicate.test(structure);
+            } catch (ClassCastException e) {
+                return false;
+            }
+        };
+        return manager.startsForStructure(section.chunk(), p);
+    }
+
     /** Registers 1.18.2's vanilla jigsaw features as structure types of the layer (their structures are written as data with these type ids). */
     public static void install(net.neoforged.bus.api.IEventBus layerBus) {
         layerBus.addListener((net.neoforged.neoforge.registries.RegisterEvent e) -> e.register(net.minecraft.core.registries.Registries.STRUCTURE_TYPE, helper -> {

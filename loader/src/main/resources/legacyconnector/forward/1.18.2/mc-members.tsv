@@ -18,7 +18,7 @@ net/minecraft/core/Registry	getOrCreateHolder	(Lnet/minecraft/resources/Resource
 net/minecraft/network/protocol/game/ClientGamePacketListener	handleBlockBreakAck	(Lnet/minecraft/network/protocol/game/ClientboundBlockBreakAckPacket;)V	handleBlockChangedAck	gen
 net/minecraft/network/protocol/game/ClientboundCommandsPacket	resolveEntries	(Ljava/util/List;)V	validateEntries	gen
 net/minecraft/server/level/ServerLevel	findNearestMapFeature	(Lnet/minecraft/tags/TagKey;Lnet/minecraft/core/BlockPos;IZ)Lnet/minecraft/core/BlockPos;	findNearestMapStructure	gen
-net/minecraft/server/level/ServerLevel	getStructureManager	()Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructureManager;	structureManager	gen
+net/minecraft/server/level/ServerLevel	getStructureManager	()Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructureManager;	getStructureManager	hand
 net/minecraft/server/packs/resources/FallbackResourceManager	getResources	(Lnet/minecraft/resources/ResourceLocation;)Ljava/util/List;	getResourceStack	gen
 net/minecraft/server/packs/resources/MultiPackResourceManager	getResources	(Lnet/minecraft/resources/ResourceLocation;)Ljava/util/List;	getResourceStack	gen
 net/minecraft/server/packs/resources/ReloadableResourceManager	getResources	(Lnet/minecraft/resources/ResourceLocation;)Ljava/util/List;	getResourceStack	gen
@@ -70,3 +70,5 @@ net/minecraft/core/Registry	CONFIGURED_STRUCTURE_FEATURE_REGISTRY	:Lnet/minecraf
 net/minecraft/core/Registry	STRUCTURE_FEATURE_REGISTRY	:Lnet/minecraft/resources/ResourceKey;	STRUCTURE_TYPE_REGISTRY	hand
 net/minecraft/core/Registry	STRUCTURE_FEATURE	:Lnet/minecraft/core/Registry;	STRUCTURE_TYPES	hand
 net/minecraft/data/BuiltinRegistries	CONFIGURED_STRUCTURE_FEATURE	:Lnet/minecraft/core/Registry;	STRUCTURES	hand
+net/minecraft/server/level/WorldGenRegion	structureFeatureManager	:*	structureManager	hand
+net/minecraft/server/level/ServerLevel	structureFeatureManager	*	structureManager	hand

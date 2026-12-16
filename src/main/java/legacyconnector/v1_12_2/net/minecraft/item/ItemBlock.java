@@ -30,6 +30,10 @@ public class ItemBlock extends Item {
     private String mcc$blockKey(int meta) {
         String item = mcc$vanillaKey(meta);
         if (block == null || block.mcc$vanilla == null) return item;
+        // 1.12's item was no ItemBlock (string, signs, doors, beds, redstone, repeaters, cauldrons...): its own item key, not the block's
+        // (string was tile.tripWire, so legacy name lookups found no translation)
+        String wide = mcc$vanillaKey(-1);
+        if (wide != null && wide.startsWith("item.")) return item != null ? item : wide;
         String own = block.getUnlocalizedName();
         if (meta < 0 || item == null) return own;
         String prefix = mcc$vanillaKey(-1);

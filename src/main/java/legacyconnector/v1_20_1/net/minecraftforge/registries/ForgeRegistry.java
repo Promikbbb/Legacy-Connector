@@ -53,7 +53,10 @@ public abstract class ForgeRegistry<V> implements IForgeRegistryInternal<V> {
     public boolean containsKey(ResourceLocation k) {
         if (mcc$view() != null) return getValue(k) != null;
         Registry<V> r = mcc$registryOrNull();
-        return r != null && r.containsKey(k);
+        // an alias (a Forge id NeoForge renamed, registered by ForgeIds1201) answers like the id it stands for, as Forge's registry did. Followed with
+        // resolve, never get(k) != null: a defaulted registry (items, blocks, fluids, entity types) answers an unknown id with its default, and every
+        // id then looked taken (mods that register a block item for each of their blocks the item registry lacks registered none)
+        return r != null && k != null && (r.containsKey(k) || r.containsKey(r.resolve(k)));
     }
 
     public boolean containsValue(V value) {

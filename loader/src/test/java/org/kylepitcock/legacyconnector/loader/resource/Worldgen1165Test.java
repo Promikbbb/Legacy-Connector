@@ -48,13 +48,19 @@ class Worldgen1165Test {
         JsonObject configured = json(out.get("data/m/worldgen/configured_feature/ore.json"));
         assertEquals("minecraft:ore", configured.get("type").getAsString());
         JsonObject config = configured.getAsJsonObject("config");
-        assertEquals("m:ore", config.getAsJsonArray("targets").get(0).getAsJsonObject().getAsJsonObject("state").get("Name").getAsString());
+        JsonArray targets = config.getAsJsonArray("targets");
+        assertEquals(2, targets.size());
+        assertEquals("minecraft:stone_ore_replaceables", targets.get(0).getAsJsonObject().getAsJsonObject("target").get("tag").getAsString());
+        assertEquals("m:ore", targets.get(0).getAsJsonObject().getAsJsonObject("state").get("Name").getAsString());
+        assertEquals("minecraft:deepslate_ore_replaceables", targets.get(1).getAsJsonObject().getAsJsonObject("target").get("tag").getAsString());
+        assertEquals("m:ore_deepslate", targets.get(1).getAsJsonObject().getAsJsonObject("state").get("Name").getAsString());
         assertEquals(0.0, config.get("discard_chance_on_air_exposure").getAsDouble());
         JsonObject placed = json(out.get("data/m/worldgen/placed_feature/ore.json"));
         assertEquals("m:ore", placed.get("feature").getAsString());
         JsonArray mods = placed.getAsJsonArray("placement");
-        // outermost first: range, count, then the square of the inner decorated feature, then the biome filter
+        // outermost first: range (extended down to above_bottom: 0 for deepslate), count, then the square of the inner decorated feature, then the biome filter
         assertEquals("minecraft:height_range", mods.get(0).getAsJsonObject().get("type").getAsString());
+        assertEquals(0, mods.get(0).getAsJsonObject().getAsJsonObject("height").getAsJsonObject("min_inclusive").get("above_bottom").getAsInt());
         assertEquals(39, mods.get(0).getAsJsonObject().getAsJsonObject("height").getAsJsonObject("max_inclusive").get("absolute").getAsInt());
         JsonObject count = mods.get(1).getAsJsonObject();
         assertEquals("minecraft:count", count.get("type").getAsString());

@@ -399,12 +399,52 @@ public final class MiscCompat {
 
     public static MutableComponent fromJson(String json) {
         if (json == null || "null".equals(json.trim())) return null;
-        return Component.Serializer.fromJson(json, MigrateContext.provider());
+        JsonElement parsed;
+        try {
+            parsed = com.google.gson.JsonParser.parseString(json);
+        } catch (RuntimeException e) {
+            return Component.Serializer.fromJson(json, MigrateContext.provider());
+        }
+        return fromJson(parsed);
     }
 
     public static MutableComponent fromJson(JsonElement json) {
         if (json == null || json.isJsonNull()) return null;
-        return Component.Serializer.fromJson(json, MigrateContext.provider());
+        return Component.Serializer.fromJson(legacyText(json), MigrateContext.provider());
+    }
+
+    /**
+     * 1.20.1's {@code Component.Serializer} read any JSON primitive as literal text (a number or boolean at the top, in an array, as "text", in "extra");
+     * 1.21.1's codec takes strings only ("Not a string: 1"), so a book page or tooltip written with a bare number failed to load. Primitives become
+     * their string form there.
+     */
+    static JsonElement legacyText(JsonElement j) {
+        if (j.isJsonPrimitive() && !j.getAsJsonPrimitive().isString()) return new com.google.gson.JsonPrimitive(j.getAsString());
+        if (j.isJsonArray()) {
+            com.google.gson.JsonArray out = new com.google.gson.JsonArray();
+            for (JsonElement e : j.getAsJsonArray()) out.add(legacyText(e));
+            return out;
+        }
+        if (j.isJsonObject()) {
+            com.google.gson.JsonObject in = j.getAsJsonObject();
+            if (!needsLegacyText(in)) return j;
+            com.google.gson.JsonObject o = in.deepCopy();
+            if (o.has("text")) o.add("text", legacyText(o.get("text")));
+            if (o.has("separator")) o.add("separator", legacyText(o.get("separator")));
+            if (o.has("extra") && o.get("extra").isJsonArray()) o.add("extra", legacyText(o.get("extra")));
+            return o;
+        }
+        return j;
+    }
+
+    private static boolean needsLegacyText(com.google.gson.JsonObject o) {
+        for (String k : new String[]{"text", "separator", "extra"}) {
+            JsonElement e = o.get(k);
+            if (e == null) continue;
+            if (e.isJsonPrimitive() && !e.getAsJsonPrimitive().isString()) return true;
+            if (e.isJsonArray() || e.isJsonObject()) return true;
+        }
+        return false;
     }
 
     /** The 1.20.1 wire form of a stack: present flag, item registry id, count, NBT. Independent of the registry access, so it works on any buffer. */
@@ -579,13 +619,22 @@ public final class MiscCompat {
     }
 
     public static void ingredientToNetwork(Ingredient ingredient, FriendlyByteBuf buf) {
+        // a 1.20.1 ingredient with its own serializer goes in that serializer's form, as Forge's toNetwork wrote it (read back by ingredientFromNetwork)
+        if (legacyconnector.v1_20_1.net.minecraftforge.common.crafting.CraftingHelper.writeLegacy(buf, ingredient)) return;
+        ingredientItemsToNetwork(ingredient, buf);
+    }
+
+    /** The plain form: the matching items. */
+    public static void ingredientItemsToNetwork(Ingredient ingredient, FriendlyByteBuf buf) {
         ItemStack[] items = ingredient.getItems();
         buf.writeVarInt(items.length);
         for (ItemStack s : items) writeItem(buf, s);
     }
 
+    /** {@code Ingredient.fromNetwork}: the item list, or (count {@code -1}, as in Forge 1.20.1) a serializer's key and its own form ({@code CraftingHelper.write}). */
     public static Ingredient ingredientFromNetwork(FriendlyByteBuf buf) {
         int n = buf.readVarInt();
+        if (n == -1) return legacyconnector.v1_20_1.net.minecraftforge.common.crafting.CraftingHelper.getIngredient(buf.readResourceLocation(), buf);
         List<ItemStack> stacks = new ArrayList<>(n);
         for (int i = 0; i < n; i++) stacks.add(readItem(buf));
         return Ingredient.of(stacks.stream().filter(s -> !s.isEmpty()).map(ItemStack::getItem).toArray(net.minecraft.world.level.ItemLike[]::new));
@@ -1457,5 +1506,70 @@ public final class MiscCompat {
     /** An item where 1.21.1 takes its registry holder (the {@code LootItem} constructor). */
     public static net.minecraft.core.Holder<net.minecraft.world.item.Item> itemHolder(net.minecraft.world.item.Item item) {
         return item.builtInRegistryHolder();
+    }
+
+    // ---- translatable arguments
+
+    /**
+     * {@code Component.translatable(key, args...)}: 1.20.1 took any object as an argument and sent it as its string (the JSON serializer wrote
+     * {@code String.valueOf(arg)}); 1.21.1 encodes only components, numbers, booleans and strings, and a {@code BlockPos}, an enum or a null in a
+     * message makes the packet fail to encode (the client is disconnected). Other arguments become their string here, as 1.20.1 sent them.
+     */
+    public static net.minecraft.network.chat.MutableComponent translatable(String key, Object... args) {
+        return net.minecraft.network.chat.Component.translatable(key, sendableArgs(args));
+    }
+
+    public static net.minecraft.network.chat.MutableComponent translatableWithFallback(String key, String fallback, Object... args) {
+        return net.minecraft.network.chat.Component.translatableWithFallback(key, fallback, sendableArgs(args));
+    }
+
+    static Object[] sendableArgs(Object[] args) {
+        if (args == null) return new Object[0];
+        Object[] out = null;
+        for (int i = 0; i < args.length; i++) {
+            Object a = args[i];
+            if (a instanceof net.minecraft.network.chat.Component || a instanceof Number || a instanceof Boolean || a instanceof String) continue;
+            if (out == null) out = args.clone();
+            out[i] = String.valueOf(a);
+        }
+        return out == null ? args : out;
+    }
+
+    /**
+     * {@code Item.Properties.durability(max)} as 1.20.1 meant it: the maximum damage, and a stack of one. 0 meant "not damageable" (some mods pass it to
+     * get the stack size of one); 1.21.1 stores 0 as a max_damage component, which no codec accepts (encoding the item failed: "Value must be
+     * positive: 0") and which makes the item count as damageable.
+     */
+    public static net.minecraft.world.item.Item.Properties durability(net.minecraft.world.item.Item.Properties properties, int max) {
+        if (max > 0) return properties.durability(max);
+        properties.component(net.minecraft.core.component.DataComponents.MAX_DAMAGE, null);
+        properties.component(net.minecraft.core.component.DataComponents.DAMAGE, null);
+        return properties.stacksTo(1);
+    }
+
+    /** {@code Item.Properties.defaultDurability(max)}: only when the properties have no durability yet ({@link #durability} for 0). */
+    public static net.minecraft.world.item.Item.Properties defaultDurability(net.minecraft.world.item.Item.Properties properties, int max) {
+        if (hasDurability(properties)) return properties;
+        return durability(properties, max);
+    }
+
+    private static java.lang.reflect.Field propertiesComponents;
+
+    /** The properties already carry a maximum damage (Forge's {@code maxDamage != 0}); read from their private component builder. */
+    static boolean hasDurability(net.minecraft.world.item.Item.Properties properties) {
+        try {
+            java.lang.reflect.Field f = propertiesComponents;
+            if (f == null) {
+                f = net.minecraft.world.item.Item.Properties.class.getDeclaredField("components");
+                f.setAccessible(true);
+                propertiesComponents = f;
+            }
+            Object builder = f.get(properties);
+            if (builder == null) return false;
+            Integer max = ((net.minecraft.core.component.DataComponentMap.Builder) builder).build().get(net.minecraft.core.component.DataComponents.MAX_DAMAGE);
+            return max != null && max > 0;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
     }
 }

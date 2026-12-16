@@ -37,11 +37,13 @@ public class LegacyEnchantmentCategory {
 
     private final String name;
     private final Predicate<Item> delegate;
+    private final int ordinal;
 
     private LegacyEnchantmentCategory(String name, Predicate<Item> delegate) {
         this.name = name;
         this.delegate = delegate;
         synchronized (ALL) {
+            this.ordinal = ALL.size();
             ALL.add(this);
         }
     }
@@ -76,6 +78,11 @@ public class LegacyEnchantmentCategory {
 
     public String name() {
         return name;
+    }
+
+    /** The enum's {@code ordinal()}: the position in {@link #values()} (javac's switch maps index by it). */
+    public int ordinal() {
+        return ordinal;
     }
 
     @Override

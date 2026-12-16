@@ -455,6 +455,7 @@ def free_memory_gb():
 
 
 MIN_FREE_GB = [0.0]
+PACK_FILES = [""]   # --pack-files
 
 
 def wait_for_memory():
@@ -961,6 +962,10 @@ def setup(run_dir, jars, natives, port):
     (run_dir / "server.properties").write_text(
         "server-port=%d\nquery.port=%d\nonline-mode=false\nlevel-seed=1710\nlevel-type=minecraft\\:normal\nview-distance=3\nsimulation-distance=3\n"
         "max-tick-time=-1\nenable-rcon=false\nspawn-protection=0\nenforce-secure-profile=false\n" % (port, port))
+    if PACK_FILES[0]:   # --pack-files: the pack's own config/, defaultconfigs/, kubejs/ ... as a player's instance ships them (copied, never changed at the source)
+        for d in sorted(pathlib.Path(PACK_FILES[0]).iterdir()):
+            if d.is_dir():
+                shutil.copytree(d, run_dir / d.name, dirs_exist_ok=True)
 
 
 # ---------------------------------------------------------------- log parsing
@@ -1240,10 +1245,12 @@ def main():
     ap.add_argument("--shared-cache", default=os.environ.get("LEGACYCONNECTOR_SHARED_CACHE") or os.path.join(tempfile.gettempdir(), "legacyconnector-corpus-cache"),
                     help="translation cache shared by all starts and shards (default: legacyconnector-corpus-cache in the temp folder; 'off' disables)")
     ap.add_argument("--gradle-per-start", action="store_true", help="start each server through Gradle (runServerSubTest) instead of one writeServerSubTestLaunch per runner")
+    ap.add_argument("--pack-files", default="", help="a folder whose sub-folders (a pack's config/, defaultconfigs/, kubejs/ ...) every start gets in its game directory, as the pack ships them")
     ap.add_argument("--min-free-gb", type=float, default=float(os.environ.get("CORPUS_MIN_FREE_GB", "0")), help="wait before each start until this much physical memory is free (shared machines)")
     a = ap.parse_args()
     PORT[0] = a.port or (int(os.environ["VERIFY_PORT_BASE"]) + 1 if os.environ.get("VERIFY_PORT_BASE") else 0)
     MIN_FREE_GB[0] = a.min_free_gb
+    PACK_FILES[0] = str(pathlib.Path(a.pack_files).resolve()) if a.pack_files else ""
     SHARED_CACHE[0] = "" if a.shared_cache == "off" else str(pathlib.Path(a.shared_cache).resolve())
     if SHARED_CACHE[0]:
         os.makedirs(SHARED_CACHE[0], exist_ok=True)

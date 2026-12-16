@@ -16,6 +16,27 @@ import net.neoforged.neoforge.client.model.data.MultipartModelData;
 public final class LegacyMultipartBuilder {
     private final Map<BakedModel, ModelData> data = new IdentityHashMap<>();
 
+    private static volatile net.neoforged.neoforge.client.model.data.ModelProperty<?> property;
+
+    /**
+     * {@code MultipartModelData.PROPERTY}: public in Forge 1.20.1, private in NeoForge 1.21.1 (a mod's multipart model, or its mixin merged into the
+     * vanilla one, read it directly: IllegalAccessError on the meshing thread). The same property object, read once.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static net.neoforged.neoforge.client.model.data.ModelProperty multipartProperty() {
+        var p = property;
+        if (p != null) return p;
+        try {
+            java.lang.reflect.Field f = MultipartModelData.class.getDeclaredField("PROPERTY");
+            org.kylepitcock.legacyconnector.compat.jdk.ReflectionCompat.setAccessible(f, true);
+            p = (net.neoforged.neoforge.client.model.data.ModelProperty<?>) f.get(null);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new IllegalStateException("MultipartModelData.PROPERTY is not readable", e);
+        }
+        property = p;
+        return p;
+    }
+
     public LegacyMultipartBuilder with(BakedModel model, ModelData modelData) {
         data.put(model, modelData);
         return this;

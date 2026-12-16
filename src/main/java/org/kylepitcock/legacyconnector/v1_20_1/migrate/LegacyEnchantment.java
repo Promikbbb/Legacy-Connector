@@ -62,7 +62,7 @@ public class LegacyEnchantment {
 
     /** Wrapper of an entry of the data-driven registry. */
     public static LegacyEnchantment of(Holder<Enchantment> holder) {
-        LegacyEnchantment e = new LegacyEnchantment(Rarity.COMMON, null, new EquipmentSlot[0]) {
+        LegacyEnchantment e = new LegacyEnchantment(Rarity.COMMON, categoryOf(holder.unwrapKey().map(ResourceKey::location).orElse(null)), new EquipmentSlot[0]) {
             @Override
             public int getMaxLevel() {
                 return holder.value().getMaxLevel();
@@ -113,6 +113,30 @@ public class LegacyEnchantment {
     }
 
     /**
+     * The category a vanilla enchantment had in 1.20.1 (mods read {@code enchantment.category}: it was never null). An enchantment 1.20.1 did not have
+     * (the mace's, a data pack's) gets {@code BREAKABLE}; what it applies to is still its own supported items ({@code canEnchant}).
+     */
+    static LegacyEnchantmentCategory categoryOf(ResourceLocation id) {
+        if (id == null || !id.getNamespace().equals("minecraft")) return LegacyEnchantmentCategory.BREAKABLE;
+        return switch (id.getPath()) {
+            case "protection", "fire_protection", "blast_protection", "projectile_protection" -> LegacyEnchantmentCategory.ARMOR;
+            case "feather_falling", "depth_strider", "frost_walker", "soul_speed" -> LegacyEnchantmentCategory.ARMOR_FEET;
+            case "swift_sneak" -> LegacyEnchantmentCategory.ARMOR_LEGS;
+            case "thorns" -> LegacyEnchantmentCategory.ARMOR_CHEST;
+            case "respiration", "aqua_affinity" -> LegacyEnchantmentCategory.ARMOR_HEAD;
+            case "binding_curse" -> LegacyEnchantmentCategory.WEARABLE;
+            case "vanishing_curse" -> LegacyEnchantmentCategory.VANISHABLE;
+            case "sharpness", "smite", "bane_of_arthropods", "knockback", "fire_aspect", "looting", "sweeping_edge", "sweeping" -> LegacyEnchantmentCategory.WEAPON;
+            case "efficiency", "silk_touch", "fortune" -> LegacyEnchantmentCategory.DIGGER;
+            case "power", "punch", "flame", "infinity" -> LegacyEnchantmentCategory.BOW;
+            case "luck_of_the_sea", "lure" -> LegacyEnchantmentCategory.FISHING_ROD;
+            case "loyalty", "impaling", "riptide", "channeling" -> LegacyEnchantmentCategory.TRIDENT;
+            case "multishot", "quick_charge", "piercing" -> LegacyEnchantmentCategory.CROSSBOW;
+            default -> LegacyEnchantmentCategory.BREAKABLE;   // unbreaking, mending (1.20.1: BREAKABLE), and the 1.21 additions
+        };
+    }
+
+    /**
      * {@code Enchantment.byId(int)}: the enchantment with that numeric registry id, or null. APPROXIMATION: the numbering is that of the legacy enchantment
      * registry of this layer (mod enchantments in registration order), not 1.20.1's vanilla numbering (vanilla enchantments are data now).
      */
@@ -122,7 +146,7 @@ public class LegacyEnchantment {
 
     /** A stand-in for a vanilla enchantment that is known by id only (no registry yet): equal to every other stand-in of the id. */
     public static LegacyEnchantment ofId(ResourceLocation id) {
-        return new LegacyEnchantment(Rarity.COMMON, null, new EquipmentSlot[0]) {
+        return new LegacyEnchantment(Rarity.COMMON, categoryOf(id), new EquipmentSlot[0]) {
             @Override
             public ResourceLocation wrappedId() {
                 return id;

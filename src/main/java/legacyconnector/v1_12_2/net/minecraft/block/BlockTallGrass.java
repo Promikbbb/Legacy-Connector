@@ -47,7 +47,7 @@ public class BlockTallGrass extends BlockBush implements IGrowable, IShearable {
 
     @Override
     public Item getItemDropped(IBlockState state, Random rand, int fortune) {
-        return null;
+        return legacyconnector.v1_12_2.net.minecraft.init.Items.AIR;
     }
 
     @Override
@@ -63,9 +63,10 @@ public class BlockTallGrass extends BlockBush implements IGrowable, IShearable {
         if (!seed.isEmpty()) drops.add(seed);
     }
 
+    /** 1.12 kept the default damage (0) for the seeds it drops; the pick-block stack is the grass type. */
     @Override
-    public int damageDropped(IBlockState state) {
-        return state.getValue(TYPE).getMeta();
+    public ItemStack getItem(legacyconnector.v1_12_2.net.minecraft.world.World world, BlockPos pos, IBlockState state) {
+        return new ItemStack(this, 1, state.getValue(TYPE).getMeta());
     }
 
     @Override

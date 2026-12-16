@@ -38,8 +38,40 @@ final class VertexConsumerBridge1201 {
         n += bridge(node, "setUv", "(FF)" + VC_DESC, "uv", "(FF)" + VC_DESC, "FF", false, false);
         n += bridge(node, "setUv1", "(II)" + VC_DESC, "overlayCoords", "(II)" + VC_DESC, "II", false, false);
         n += bridge(node, "setUv2", "(II)" + VC_DESC, "uv2", "(II)" + VC_DESC, "II", false, false);
+        n += endVertexAfterNormal(node);
         n += bridge(node, "setNormal", "(FFF)" + VC_DESC, "normal", "(FFF)" + VC_DESC, "FFF", false, has(node, "endVertex", "()V"));
         return n;
+    }
+
+    /**
+     * The table bridge (mc-bridges: {@code setNormal -> normal}) runs before this pass and leaves the vertex open. A 1.20.1 consumer that stores a vertex in
+     * {@code endVertex()} (a quad unpacker or collector) then never got one from a 1.21.1 caller (putBulkData, quad baking), which ends no vertex: the
+     * vertex is ended after the normal, as the legacy callers did. A legacy class has no {@code setNormal(FFF)} of its own (1.20.1 had none), so one
+     * present here is a bridge.
+     */
+    private static int endVertexAfterNormal(ClassNode node) {
+        if (!has(node, "endVertex", "()V")) return 0;
+        for (MethodNode m : node.methods) {
+            if (!m.name.equals("setNormal") || !m.desc.equals("(FFF)" + VC_DESC)) continue;
+            boolean callsNormal = false;
+            for (var insn : m.instructions) {
+                if (insn instanceof MethodInsnNode call && call.owner.equals(node.name)) {
+                    if (call.name.equals("endVertex") && call.desc.equals("()V")) return 0;
+                    if (call.name.equals("normal") && call.desc.equals("(FFF)" + VC_DESC)) callsNormal = true;
+                }
+            }
+            if (!callsNormal) return 0;
+            for (var insn : m.instructions.toArray()) {
+                if (insn.getOpcode() != Opcodes.ARETURN) continue;
+                var end = new org.objectweb.asm.tree.InsnList();
+                end.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                end.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, node.name, "endVertex", "()V", false));
+                m.instructions.insertBefore(insn, end);
+            }
+            m.maxStack = Math.max(m.maxStack, 2);
+            return 1;
+        }
+        return 0;
     }
 
     private static int wholeVertexBridge(ClassNode node) {

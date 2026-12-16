@@ -65,6 +65,61 @@ class CompatBufferBuilderTest {
         }
     }
 
+    /** A mod builder that halves every vertex's alpha through 1.20.1's {@code color(r, g, b, a)} (a ghost-block renderer). */
+    private static final class HalfAlpha extends CompatBufferBuilder {
+        int fullVertices;
+
+        HalfAlpha() {
+            super(256);
+        }
+
+        @Override
+        public com.mojang.blaze3d.vertex.VertexConsumer color(int r, int g, int b, int a) {
+            return super.color(r, g, b, a / 2);
+        }
+
+        @Override
+        public void vertex(float x, float y, float z, float r, float g, float b, float a, float u, float v, int overlay, int light, float nx, float ny, float nz) {
+            fullVertices++;
+            super.vertex(x, y, z, r, g, b, a / 2, u, v, overlay, light, nx, ny, nz);
+        }
+    }
+
+    private static int alphaOfFirstVertex(MeshData mesh) {
+        java.nio.ByteBuffer data = mesh.vertexBuffer();
+        return data.get(data.position() + 15) & 0xFF;
+    }
+
+    @Test
+    void aSubclassOverrideOfColorSeesTheModernColorCalls() {
+        HalfAlpha builder = new HalfAlpha();
+        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i < 4; i++) builder.addVertex(i, 0, 0).setColor(255, 255, 255, 200);
+        MeshData mesh = builder.end();
+        try {
+            assertNotNull(mesh);
+            org.junit.jupiter.api.Assertions.assertEquals(100, alphaOfFirstVertex(mesh), "setColor reaches the override of color(r, g, b, a)");
+        } finally {
+            mesh.close();
+            builder.discard();
+        }
+    }
+
+    @Test
+    void theBlockRenderersPackedVertexGoesThroughTheFullLegacyVertex() {
+        HalfAlpha builder = new HalfAlpha();
+        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i < 4; i++) builder.addVertex(i, 0, 0, 0xC8FFFFFF, 0, 0, 0, 0, 0, 1, 0);
+        MeshData mesh = builder.end();
+        try {
+            org.junit.jupiter.api.Assertions.assertEquals(4, builder.fullVertices, "putBulkData's vertices reach vertex(x, y, z, r, g, b, a, ...)");
+            assertTrue(Math.abs(alphaOfFirstVertex(mesh) - 100) <= 1, "half of 200 (float colour, as 1.20.1 wrote it)");
+        } finally {
+            mesh.close();
+            builder.discard();
+        }
+    }
+
     @Test
     void legacyBuildingAliasTracksTheActiveBuffer() {
         CompatBufferBuilder builder = new CompatBufferBuilder(256);

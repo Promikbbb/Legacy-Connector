@@ -83,7 +83,7 @@ public final class StatesBridge1122 {
                 Block block = Registries1122.BLOCKS.find(new legacyconnector.v1_12_2.net.minecraft.util.ResourceLocation(name));
                 // only a block of its own class has the properties of the metadata (a plain wrapper keeps the old answer)
                 if (block != null && (!block.getBlockState().getProperties().isEmpty() || block.mcc$modern == state.getBlock())) {
-                    out = block.getStateFromMeta(key & 15);
+                    out = block.getStateFromMeta(savedMeta(name, key, state));
                 }
             }
         } catch (RuntimeException | LinkageError e) {
@@ -91,6 +91,23 @@ public final class StatesBridge1122 {
         }
         TO_LEGACY.put(state, out == null ? NONE : out);
         return out;
+    }
+
+    /**
+     * The metadata of a flattened key that 1.12.2 itself wrote. The flattening upgrades metadata a block never wrote too (a torch's 0, a ladder's
+     * 0 and 1) and gives it the state of a real one, and the reverse table keeps the lowest key: an east wall torch read back as torch
+     * metadata 0 (1.12 reads that as a standing torch), a north ladder as ladder 0, so every turned or placed state of those came back wrong.
+     * A key 1.12 never saved gives way to the one of the same block that flattens to the same state and that 1.12 saved.
+     */
+    private static int savedMeta(String name, int key, BlockState state) {
+        int meta = key & 15;
+        var row = VanillaTable1122.block(name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name);
+        if (row == null || row.canonical(meta) == meta) return meta;
+        int id = key >> 4;
+        for (int m = 0; m < 16; m++) {
+            if (row.canonical(m) == m && VanillaFlattening.state(id, m) == state) return m;
+        }
+        return meta;
     }
 
     /**

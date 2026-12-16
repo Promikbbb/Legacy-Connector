@@ -104,6 +104,47 @@ class Forge1201NestedJarTest {
         assertTrue(transformer.nestedPeers(java.util.Map.of("META-INF/jars/broken.jar", new byte[] {1, 2, 3})).isEmpty(), "an unreadable jar is skipped");
     }
 
+    /**
+     * Thermal Foundation carries Thermal Core (META-INF/jarjar), and Thermal Locomotion's minecart extends Thermal Core's: the scan another jar is translated
+     * against has the nested jar's classes too, or that hierarchy ends in "unknown" and the subclass's {@code super.defineSynchedData()} kept its 1.20.1 form.
+     */
+    @Test
+    void theScanForOtherJarsHasTheNestedJarsClasses(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        org.objectweb.asm.ClassWriter cart = new org.objectweb.asm.ClassWriter(0);
+        cart.visit(org.objectweb.asm.Opcodes.V17, org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_ABSTRACT, "core/entity/AugmentedCart", null,
+                "net/minecraft/world/entity/vehicle/AbstractMinecart", null);
+        cart.visitEnd();
+        org.objectweb.asm.ClassWriter own = new org.objectweb.asm.ClassWriter(0);
+        own.visit(org.objectweb.asm.Opcodes.V17, org.objectweb.asm.Opcodes.ACC_PUBLIC, "foundation/Mod", null, "java/lang/Object", null);
+        own.visitEnd();
+        byte[] core = jarOf(java.util.Map.of("core/entity/AugmentedCart.class", cart.toByteArray()));
+        java.nio.file.Path path = dir.resolve("foundation.jar");
+        java.nio.file.Files.write(path, jarOf(java.util.Map.of("foundation/Mod.class", own.toByteArray(), "META-INF/jarjar/core-1.0.jar", core)));
+        Forge1201Transformer transformer = new Forge1201Transformer(new org.kylepitcock.legacyconnector.loader.shim.ShimIndex(new java.util.HashMap<>()));
+        org.kylepitcock.legacyconnector.loader.LegacyJar jar = new org.kylepitcock.legacyconnector.loader.LegacyJar(path);
+
+        var scanned = transformer.scan(jar);
+
+        var nested = scanned.stream().filter(i -> i.name.equals("core/entity/AugmentedCart")).findFirst().orElseThrow();
+        assertEquals("net/minecraft/world/entity/vehicle/AbstractMinecart", nested.superName);
+        assertTrue(scanned.stream().anyMatch(i -> i.name.equals("foundation/Mod")), "the jar's own classes stay");
+        var names = transformer.peerNames(jar);
+        assertTrue(names.contains("core/entity/AugmentedCart") && names.contains("foundation/Mod"),
+                "the names the translation cache records match the scan: " + names);
+    }
+
+    private static byte[] jarOf(java.util.Map<String, byte[]> entries) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(bytes)) {
+            for (var e : new java.util.TreeMap<>(entries).entrySet()) {
+                out.putNextEntry(new java.util.zip.ZipEntry(e.getKey()));
+                out.write(e.getValue());
+                out.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
     @Test
     void callsOfANestedLibrarysStoodInInvokerGoToTheHelper() throws Exception {
         // the nested library's mixin interface invokes PotionBrewing.addMix, which 1.21.1 lacks (the call table sends it to LegacyBrewing): its own

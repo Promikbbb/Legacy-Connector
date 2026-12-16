@@ -952,6 +952,40 @@ public final class Vanilla1122 {
             return super.getSilkTouchDrop(state);
         }
 
+        /**
+         * 1.12's vanilla blocks turned their own states (BlockStairs, BlockLog, BlockDoor... override withRotation / withMirror), which
+         * structure pieces call for every block they place (StructureComponent.setBlockState). This stand-in has none of those classes
+         * and answered the state unchanged, so every vanilla stair, log, door and ladder of a rotated piece kept the unrotated facing
+         * (Immersive Engineering's engineer's house). The flattened modern state turns itself the way vanilla does, and maps back.
+         */
+        @Override
+        public legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState withRotation(legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState state,
+                legacyconnector.v1_12_2.net.minecraft.util.Rotation rot) {
+            if (rot == null || rot.name().equals("NONE")) return state;
+            return turnModern(state, m -> m.rotate(net.minecraft.world.level.block.Rotation.valueOf(rot.name())));
+        }
+
+        @Override
+        public legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState withMirror(legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState state,
+                legacyconnector.v1_12_2.net.minecraft.util.Mirror mirror) {
+            if (mirror == null || mirror.name().equals("NONE")) return state;
+            return turnModern(state, m -> m.mirror(net.minecraft.world.level.block.Mirror.valueOf(mirror.name())));
+        }
+
+        private static legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState turnModern(legacyconnector.v1_12_2.net.minecraft.block.state.IBlockState state,
+                java.util.function.UnaryOperator<net.minecraft.world.level.block.state.BlockState> turn) {
+            try {
+                var modern = StatesBridge1122.toModern(state);
+                if (modern == null) return state;
+                var turned = turn.apply(modern);
+                if (turned == modern) return state;
+                var back = StatesBridge1122.toLegacy(turned);
+                return back != null ? back : state;
+            } catch (RuntimeException | LinkageError e) {
+                return state;
+            }
+        }
+
         /** The default state of the modern block this one stands for (vanilla states map to it), or null. */
         private net.minecraft.world.level.block.state.BlockState modernState() {
             return mcc$modern instanceof net.minecraft.world.level.block.Block b ? b.defaultBlockState() : null;
@@ -1133,6 +1167,9 @@ public final class Vanilla1122 {
     public static final class VanillaFood extends legacyconnector.v1_12_2.net.minecraft.item.ItemFood {
         VanillaFood(int amount, float saturation) {
             super(amount, saturation, false);
+            // ItemFood's constructor files it under food; 1.12's registration then moved some (golden carrot: brewing, chorus fruit:
+            // miscellaneous). Without a tab of its own the item answers the table's.
+            setCreativeTab(null);
         }
     }
 

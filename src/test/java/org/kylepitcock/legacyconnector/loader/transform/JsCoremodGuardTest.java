@@ -78,6 +78,41 @@ class JsCoremodGuardTest {
         assertTrue(m.instructions.get(before - 1 + 0) instanceof VarInsnNode || m.instructions.get(before) instanceof MethodInsnNode);
     }
 
+    /** A patch anchored on a call whose 1.20.1 signature 1.21.1 changed: its search finds nothing and {@code insertBefore(null, ...)} throws. */
+    private static final String LOST_ANCHOR = """
+            var Opcodes = Java.type('org.objectweb.asm.Opcodes');
+            var VarInsnNode = Java.type('org.objectweb.asm.tree.VarInsnNode');
+            function initializeCoreMod() {
+              return {
+                'alpha': {
+                  'target': { 'type': 'METHOD', 'class': 'net.minecraft.client.renderer.entity.LivingEntityRenderer', 'methodName': 'render', 'methodDesc': 'x' },
+                  'transformer': function (m) {
+                    var anchor = null;
+                    var list = m.instructions.toArray();
+                    for (var i = 0; i < list.length; i++) if (list[i].getOpcode() === Opcodes.INVOKEVIRTUAL && list[i].desc === '(FFFF)V') anchor = list[i];
+                    m.instructions.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                    m.instructions.insertBefore(anchor, new VarInsnNode(Opcodes.ALOAD, 1));
+                    return m;
+                  }
+                }
+              };
+            }
+            """;
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void patchWhoseAnchorIsGoneIsSkippedWithoutThrowing() throws Exception {
+        MethodNode m = method("net/minecraft/nbt/CompoundTag");
+        int before = m.instructions.size();
+        ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine("--language=es6");
+        engine.eval(JsCoremods1201.guarded(LOST_ANCHOR));
+        Map<String, Object> map = (Map<String, Object>) ((Invocable) engine).invokeFunction("initializeCoreMod");
+        Object fn = ((Map<String, Object>) map.get("alpha")).get("transformer");
+        Object out = ((org.openjdk.nashorn.api.scripting.ScriptObjectMirror) fn).call(null, m);
+        assertEquals(m, out);
+        assertEquals(before, m.instructions.size(), "the half-applied patch (the load it added before failing) must not reach the real method");
+    }
+
     @Test
     void scriptWithoutInitializerIsUntouched() throws Exception {
         ScriptEngine engine = new NashornScriptEngineFactory().getScriptEngine("--language=es6");

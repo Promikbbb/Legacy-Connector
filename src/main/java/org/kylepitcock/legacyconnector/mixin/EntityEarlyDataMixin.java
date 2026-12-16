@@ -20,9 +20,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * existing early-setter adapters can use it when a legacy override or injection runs.
  */
 @Mixin(Entity.class)
-public abstract class EntityEarlyDataMixin {
+public abstract class EntityEarlyDataMixin implements org.kylepitcock.legacyconnector.v1_20_1.migrate.EntityDataSlot {
     @Shadow
+    @Final
+    @org.spongepowered.asm.mixin.Mutable
     protected SynchedEntityData entityData;
+
+    @Override
+    public SynchedEntityData legacyconnector$entityData() {
+        return entityData;
+    }
+
+    @Override
+    public void legacyconnector$setEntityData(SynchedEntityData data) {
+        entityData = data;
+    }
     @Shadow
     @Final
     private static EntityDataAccessor<Boolean> DATA_NO_GRAVITY;

@@ -55,4 +55,37 @@ class ForgeItemTransform1122Test {
         near(-4, d.getAsJsonObject("thirdperson_lefthand").getAsJsonArray("translation"), 0);
         assertFalse(d.has("thirdperson"));
     }
+
+    @Test
+    void aBaseOnlyTransformKeepsTheModelsOwnViews() {
+        // a cube item model whose gui view turns it 30/225 at 0.625, under a variant transform of base scale 0.33 alone (a coke oven item):
+        // Forge drew the model's own view of the scaled model, not the model face on
+        var own = java.util.Map.of("gui", Assets1122.displayMatrix(JsonParser.parseString(
+                "{\"rotation\":[30,225,0],\"scale\":[0.625,0.625,0.625]}").getAsJsonObject()));
+        JsonObject d = Assets1122.forgeTransformDisplay(JsonParser.parseString("{\"scale\":0.33}").getAsJsonObject(), own);
+        for (int i = 0; i < 3; i++) near(0.625 * 0.33, d.getAsJsonObject("gui").getAsJsonArray("scale"), i);
+        JsonArray rot = d.getAsJsonObject("gui").getAsJsonArray("rotation");
+        org.joml.Quaternionf q = new org.joml.Quaternionf().rotationXYZ((float) Math.toRadians(rot.get(0).getAsDouble()),
+                (float) Math.toRadians(rot.get(1).getAsDouble()), (float) Math.toRadians(rot.get(2).getAsDouble()));
+        org.joml.Quaternionf want = new org.joml.Quaternionf().rotationXYZ((float) Math.toRadians(30), (float) Math.toRadians(225), 0);
+        assertTrue(Math.abs(Math.abs(q.dot(want)) - 1) < 1e-4, rot.toString());
+        // a view the model does not have gets the base alone
+        for (int i = 0; i < 3; i++) near(0.33, d.getAsJsonObject("ground").getAsJsonArray("scale"), i);
+    }
+
+    @Test
+    void aFullyNamedInventoryVariantDrawsTheItem() {
+        // a machine block of three cubes whose defaults name a block preset and whose inventory variant scales it to one block (as Forge drew it)
+        JsonObject file = JsonParser.parseString("{\"forge_marker\":1,\"defaults\":{\"transform\":\"forge:default-block\",\"model\":\"test:three_cubed\","
+                + "\"textures\":{\"side\":\"test:blocks/oven\"}},\"variants\":{\"type\":{\"oven\":{},\"furnace\":{\"textures\":{\"side\":\"test:blocks/furnace\"}}},"
+                + "\"inventory,type=furnace\":[{\"textures\":{\"front\":\"test:blocks/furnace_front\"},\"transform\":{\"scale\":0.33}}]}}").getAsJsonObject();
+        JsonObject model = Assets1122.itemModelOfVariant(file, "test:device", "inventory,type=furnace");
+        JsonObject textures = model.getAsJsonObject("textures");
+        assertEquals("test:blocks/furnace", textures.get("side").getAsString());
+        assertEquals("test:blocks/furnace_front", textures.get("front").getAsString());
+        for (int i = 0; i < 3; i++) near(0.33, model.getAsJsonObject("display").getAsJsonObject("ground").getAsJsonArray("scale"), i);
+        // a block state of the same file never takes the inventory variant
+        JsonObject oven = Assets1122.itemModelOfVariant(file, "test:device", "type=furnace");
+        assertFalse(oven.getAsJsonObject("textures").has("front"));
+    }
 }

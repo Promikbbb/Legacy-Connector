@@ -122,13 +122,18 @@ public final class ApiCompat {
         return MiscCompat.writeItem(buf, stack);
     }
 
+    /**
+     * {@code FriendlyByteBuf.writeFluidStack(stack)}: the one wire form of the layer, NeoForge's optional fluid stack stream codec ({@link Round4Compat}).
+     * The same call reached through {@code IFriendlyByteBufExtension} (a method reference {@code buf::writeFluidStack}) goes there too; a mod that wrote one
+     * way and read the other (Create's fluid tag ingredients) read an NBT tag out of codec bytes and the client could not decode the recipe list.
+     */
     public static void writeFluidStack(FriendlyByteBuf buf, FluidStack stack) {
-        buf.writeNbt((Tag) stack.saveOptional(MigrateContext.provider()));
+        Round4Compat.writeFluidStack(buf, stack);
     }
 
+    /** {@code FriendlyByteBuf.readFluidStack()}: see {@link #writeFluidStack}. */
     public static FluidStack readFluidStack(FriendlyByteBuf buf) {
-        CompoundTag tag = buf.readNbt();
-        return tag == null ? FluidStack.EMPTY : FluidStack.parseOptional(MigrateContext.provider(), tag);
+        return Round4Compat.readFluidStack(buf);
     }
 
     /** {@code new FluidStack(FluidStack, int)}. */
@@ -136,9 +141,27 @@ public final class ApiCompat {
         return stack.copyWithAmount(amount);
     }
 
+    private static boolean warnedNullFluid;
+
+    /**
+     * {@code new FluidStack(Fluid, int)}: Forge took a null fluid, logged "Null fluid supplied to fluidstack" and made an empty stack; NeoForge throws.
+     * Same here (logged once).
+     */
+    public static FluidStack newFluidStack(Fluid fluid, int amount) {
+        if (fluid == null) {
+            if (!warnedNullFluid) {
+                warnedNullFluid = true;
+                org.slf4j.LoggerFactory.getLogger("LegacyConnector/Forge1201").error("Null fluid supplied to fluidstack (a 1.20.1 mod's unregistered fluid); an empty stack is used",
+                        new IllegalStateException("null fluid"));
+            }
+            return FluidStack.EMPTY;
+        }
+        return new FluidStack(fluid, amount);
+    }
+
     /** {@code new FluidStack(Fluid, int, CompoundTag)}: the tag becomes the custom data component. */
     public static FluidStack fluidWithTag(Fluid fluid, int amount, CompoundTag tag) {
-        FluidStack stack = new FluidStack(fluid, amount);
+        FluidStack stack = newFluidStack(fluid, amount);
         if (tag != null && !stack.isEmpty()) stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag.copy()));
         return stack;
     }
@@ -181,10 +204,28 @@ public final class ApiCompat {
      */
     private static final java.util.Set<net.minecraft.world.item.crafting.Ingredient> UNFILLED = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
+    /** Ingredients whose getItems() this thread is running on behalf of {@link #ingredientStacks}. */
+    private static final ThreadLocal<java.util.Set<Object>> IN_GET_ITEMS = ThreadLocal.withInitial(() -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+
     public static ItemStack[] ingredientStacks(net.minecraft.world.item.crafting.Ingredient ingredient) {
         // a subclass (the layer's AbstractIngredient, a mod's or library's own ingredient) answers getItems() itself and may never fill the cache field: 1.20.1
         // code that reads the field after calling getItems() (a counted ingredient wrapper) would get null
-        if (ingredient == null || ingredient.getClass() != net.minecraft.world.item.crafting.Ingredient.class) return ingredient == null ? null : ingredient.getItems();
+        if (ingredient == null) return null;
+        if (ingredient.getClass() != net.minecraft.world.item.crafting.Ingredient.class) {
+            // a filled field is what 1.20.1 read
+            ItemStack[] own = ingredient.itemStacks;
+            if (own != null) return own;
+            // an empty field read by the ingredient's own getItems() ("if null, fill it, return the field": Draconic Evolution's IngredientStack, KubeJS's
+            // ingredients) is the field too: answering it with getItems() again recursed until the stack overflowed (recipe sync of the ATM9 pack run)
+            java.util.Set<Object> busy = IN_GET_ITEMS.get();
+            if (busy.contains(ingredient)) return null;
+            busy.add(ingredient);
+            try {
+                return ingredient.getItems();
+            } finally {
+                busy.remove(ingredient);
+            }
+        }
         ItemStack[] cached = ingredient.itemStacks;
         if (cached != null) return cached;
         // "read null, call getItems(), read again": when getItems() leaves the field empty (a native optimisation mixin answers from its own cache), the

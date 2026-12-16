@@ -228,6 +228,16 @@ public final class MiddleClientCompat {
         return new net.minecraft.client.renderer.texture.SpriteContents(name, size, image, metadata);
     }
 
+    /**
+     * Forge's {@code SpriteContents(name, size, image, animation, ForgeTextureMetadata)}: the last argument named a custom texture loader, a Forge
+     * feature NeoForge 1.21.1 dropped; mods pass null (the plain contents), which is what this builds. LOSS: a non-null loader is not consulted.
+     */
+    public static net.minecraft.client.renderer.texture.SpriteContents newSpriteContents(ResourceLocation name,
+            net.minecraft.client.resources.metadata.animation.FrameSize size, com.mojang.blaze3d.platform.NativeImage image,
+            net.minecraft.client.resources.metadata.animation.AnimationMetadataSection animation, Object forgeMetadata) {
+        return newSpriteContents(name, size, image, animation);
+    }
+
     /** {@code consumer.putBulkData(pose, quad, r, g, b, light, overlay)}: fully opaque. */
     public static void putBulkData(com.mojang.blaze3d.vertex.VertexConsumer consumer, com.mojang.blaze3d.vertex.PoseStack.Pose pose,
             net.minecraft.client.renderer.block.model.BakedQuad quad, float r, float g, float b, int light, int overlay) {
@@ -383,5 +393,16 @@ public final class MiddleClientCompat {
 
     public static RenderType armorGlint() {
         return RenderType.armorEntityGlint();
+    }
+
+    /**
+     * The model location 1.20.1 passed to {@code IUnbakedGeometry.bake}/{@code addQuads} (1.21.1 dropped the parameter): the baking context's model
+     * name, the model being baked. Loaders read models relative to it and compare it, so it is never null (a context without a name gives a
+     * placeholder location of the layer's).
+     */
+    public static net.minecraft.resources.ResourceLocation modelLocation(net.neoforged.neoforge.client.model.geometry.IGeometryBakingContext context) {
+        String name = context == null ? null : context.getModelName();
+        net.minecraft.resources.ResourceLocation id = name == null ? null : net.minecraft.resources.ResourceLocation.tryParse(name.replace('#', '_'));
+        return id != null ? id : net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("legacyconnector", "unnamed_geometry");
     }
 }

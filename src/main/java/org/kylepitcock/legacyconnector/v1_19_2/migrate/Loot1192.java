@@ -84,11 +84,30 @@ public final class Loot1192 {
         return net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, id);
     }
 
-    /** {@code LootTables.serialize(table)}: the table as JSON. */
+    /**
+     * {@code LootTables.serialize(table)}: the table as JSON, in the shape 1.19.2 code reads. 1.20.5 renamed a {@code minecraft:loot_table} entry's
+     * {@code name} to {@code value}; mods that walk the JSON (MineColonies' loot analyzer reads every entry's {@code name}) find it under the old key too.
+     */
     public static com.google.gson.JsonElement serialize(net.minecraft.world.level.storage.loot.LootTable table) {
-        return net.minecraft.world.level.storage.loot.LootTable.DIRECT_CODEC.encodeStart(
+        com.google.gson.JsonElement json = net.minecraft.world.level.storage.loot.LootTable.DIRECT_CODEC.encodeStart(
                 net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE,
                         org.kylepitcock.legacyconnector.v1_20_1.migrate.MigrateContext.provider()), table).getOrThrow();
+        legacyShape(json);
+        return json;
+    }
+
+    /** Adds the 1.19.2 {@code name} of each {@code minecraft:loot_table} entry that names its table ({@code value}); an inline table has no name. */
+    static void legacyShape(com.google.gson.JsonElement json) {
+        if (json instanceof com.google.gson.JsonArray array) {
+            for (com.google.gson.JsonElement e : array) legacyShape(e);
+        } else if (json instanceof com.google.gson.JsonObject object) {
+            if (!object.has("name") && object.get("type") instanceof com.google.gson.JsonPrimitive type
+                    && (type.getAsString().equals("minecraft:loot_table") || type.getAsString().equals("loot_table"))
+                    && object.get("value") instanceof com.google.gson.JsonPrimitive value && value.isString()) {
+                object.addProperty("name", value.getAsString());
+            }
+            for (var e : object.entrySet()) legacyShape(e.getValue());
+        }
     }
 
     /** {@code context.getLootTable(id)}: through the context's resolver, the empty table when there is none. */

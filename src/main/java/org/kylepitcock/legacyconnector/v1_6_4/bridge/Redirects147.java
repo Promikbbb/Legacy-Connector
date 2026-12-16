@@ -183,12 +183,13 @@ public final class Redirects147 {
 
     /** 1.4.7 {@code settings.renderDistance}: 0 far (16 chunks) to 3 tiny (2 chunks); 1.7.10 stores the chunk count. */
     public static int renderDistance(legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings settings) {
-        int chunks = settings.renderDistanceChunks;
+        int chunks = legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings.mcc$get$renderDistanceChunks(settings);
         return chunks >= 16 ? 0 : chunks >= 8 ? 1 : chunks >= 4 ? 2 : 3;
     }
 
     public static void setRenderDistance(legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings settings, int level) {
-        settings.renderDistanceChunks = new int[] {16, 8, 4, 2}[Math.max(0, Math.min(3, level))];
+        legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings.mcc$set$renderDistanceChunks(settings,
+                new int[] {16, 8, 4, 2}[Math.max(0, Math.min(3, level))]);
     }
 
     /** 1.4.7 {@code renderBlocks.overrideBlockTexture = index}: draw every face with that tile of terrain.png (-1 for the block's own). */

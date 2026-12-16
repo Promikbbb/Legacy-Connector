@@ -13,9 +13,9 @@ How they behave:
 
 <!-- switches:begin (generated from Flags, CompatFlags and LoaderFlags; run SwitchRegistryTest with SWITCH_DOCS_UPDATE=1 to rewrite) -->
 
-187 switches. "Read by" says which half of the layer reads (or, for internal ones, sets) the property.
+188 switches. "Read by" says which half of the layer reads (or, for internal ones, sets) the property.
 
-### Debug (30)
+### Debug (31)
 
 | Switch | Type | Default | Read by | What it does |
 |---|---|---|---|---|
@@ -41,6 +41,7 @@ How they behave:
 | `legacyconnector.mc125.unresolved` | path | `unset` | loader | 1.2.5: writes the unresolved names of the jar translation to this file. |
 | `legacyconnector.memoryLog` | flag | `false` | runtime | Every 10 s heap and direct memory, every 30 s a per-level entity and chunk census in the log. |
 | `legacyconnector.msptLog` | int | `0` | runtime | Logs mean, median, 99th percentile and maximum server tick time and the heap every N ticks (0 = off). |
+| `legacyconnector.netTrace` | string | `unset` | runtime | Comma-separated 1.20.1 channel namespaces (or *): logs each send, receipt and handling of their messages with the thread. |
 | `legacyconnector.particleDebug` | flag | `false` | runtime | Logs which legacy particle classes spawn near the camera. |
 | `legacyconnector.placementDiag` | string | `unset` | runtime | Any value: the 1.12.2 placement self test adds the legacy checks to every failure line. |
 | `legacyconnector.realLevelGuard` | flag | `false` | runtime | Guards against legacy code reaching the real ServerLevel from generation threads (also on with legacytest.autostop). |

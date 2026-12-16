@@ -508,3 +508,10 @@ net/minecraft/commands/CacheableFunction	NONE	Lnet/minecraft/commands/CacheableF
 net/minecraft/advancements/CriteriaTriggers	CRITERIA	Ljava/util/Map;	-	none	MiscCompat.criteriaTriggerMap
 # FML: a legacy mod reads FMLEnvironment.production as FMLLoader.isProduction() answers it (Early1201: no game classes, safe in mixin plugins)
 net/neoforged/fml/loading/FMLEnvironment	production	Z	-	none	legacyconnector/v1_20_1/Early1201.isProduction
+# 2026-12-15 (recipes): Forge 1.20.1's FluidStack.CODEC read {FluidName, Amount, Tag}; NeoForge's reads {id, amount, components}. A mod's recipe or
+# block entity codec built on it reads both forms (LegacyFluidStackCodec)
+net/neoforged/neoforge/fluids/FluidStack	CODEC	Lcom/mojang/serialization/Codec;	-	none	LegacyFluidStackCodec.legacyCodec
+# FML: FMLEnvironment.naming ("srg" in a release game, as Forge answered there; Registrate's dev check reads it)
+net/neoforged/fml/loading/FMLEnvironment	naming	Ljava/lang/String;	-	none	legacyconnector/v1_20_1/Early1201.naming
+# public in Forge 1.20.1, private in NeoForge 1.21.1
+net/neoforged/neoforge/client/model/data/MultipartModelData	PROPERTY	Lnet/neoforged/neoforge/client/model/data/ModelProperty;	-	none	LegacyMultipartBuilder.multipartProperty

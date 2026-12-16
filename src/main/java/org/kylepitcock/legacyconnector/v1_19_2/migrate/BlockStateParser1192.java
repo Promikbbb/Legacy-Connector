@@ -113,4 +113,26 @@ public class BlockStateParser1192 {
     public static String serialize(BlockState state) {
         return BlockStateParser.serialize(state);
     }
+
+    // 1.19's static entry points: this class stands in for every BlockStateParser reference of the 1.19.2 stage (mc-classes.tsv), so a 1.19.2 mod's
+    // static call lands here before the stage's call rows could send it to Common1192 (Quark's block state configs)
+
+    public static BlockStateParser.BlockResult parseForBlock(net.minecraft.core.Registry<Block> blocks, StringReader reader, boolean allowNbt)
+            throws CommandSyntaxException {
+        return Common1192.parseForBlock(blocks, reader, allowNbt);
+    }
+
+    public static BlockStateParser.BlockResult parseForBlock(net.minecraft.core.Registry<Block> blocks, String input, boolean allowNbt) throws CommandSyntaxException {
+        return Common1192.parseForBlock(blocks, input, allowNbt);
+    }
+
+    public static com.mojang.datafixers.util.Either<BlockStateParser.BlockResult, BlockStateParser.TagResult> parseForTesting(net.minecraft.core.Registry<Block> blocks,
+            StringReader reader, boolean allowNbt) throws CommandSyntaxException {
+        return Common1192.parseForTesting(blocks, reader, allowNbt);
+    }
+
+    public static com.mojang.datafixers.util.Either<BlockStateParser.BlockResult, BlockStateParser.TagResult> parseForTesting(net.minecraft.core.Registry<Block> blocks,
+            String input, boolean allowNbt) throws CommandSyntaxException {
+        return Common1192.parseForTesting(blocks, input, allowNbt);
+    }
 }

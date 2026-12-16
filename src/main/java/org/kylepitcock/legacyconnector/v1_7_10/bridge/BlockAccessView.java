@@ -93,7 +93,44 @@ public final class BlockAccessView implements IBlockAccess {
         BlockPos pos = at(x, y, z);
         // shape queries during generation: a region warns for each block whose block entity is not created yet
         var be = getter instanceof net.minecraft.world.level.LevelAccessor level ? TileEntityBridge.blockEntityAt(level, pos) : getter.getBlockEntity(pos);
+        if (be == null && !(getter instanceof net.minecraft.world.level.LevelAccessor)) return detached(pos);
         return be instanceof LegacyBlockEntity l ? l.legacy() : null;
+    }
+
+    /** Detached tile entities handed to block renderers, by position and state (bounded: cleared when it grows). */
+    private static final java.util.Map<BlockPos, java.util.Map.Entry<net.minecraft.world.level.block.state.BlockState, TileEntity>> DETACHED =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 1.7.10's World.getTileEntity made the tile entity of a block that should have one and had none (Chunk.getTileEntity created it), so
+     * a block renderer never saw null there. A render region (vanilla's or Sodium's snapshot) cannot create one: a block placed without
+     * its tile entity (a generation write that lost it) answered null, and Mariculture's oyster renderer failed on it. The renderer gets a
+     * fresh tile entity of the block, never added to the world, as 1.7.10 would have created it at that moment.
+     */
+    private TileEntity detached(BlockPos pos) {
+        var state = getter.getBlockState(pos);
+        if (!(state.getBlock() instanceof org.kylepitcock.legacyconnector.v1_7_10.adapter.LegacyEntityHost host) || !state.hasBlockEntity()) return null;
+        BlockPos key = pos.immutable();
+        var known = DETACHED.get(key);
+        if (known != null && known.getKey() == state) return known.getValue();
+        TileEntity te;
+        try {
+            var be = host.newBlockEntity(key, state);
+            te = be instanceof LegacyBlockEntity l ? l.legacy() : null;
+        } catch (RuntimeException | LinkageError e) {
+            return null;
+        }
+        if (te == null) return null;
+        if (te.worldObj == null) {
+            var level = ClientAccess.level();
+            if (level instanceof net.minecraft.world.level.LevelAccessor la) te.worldObj = World.mcc$wrap(la);
+            te.xCoord = key.getX();
+            te.yCoord = key.getY();
+            te.zCoord = key.getZ();
+        }
+        if (DETACHED.size() > 512) DETACHED.clear();
+        DETACHED.put(key, java.util.Map.entry(state, te));
+        return te;
     }
 
     /**

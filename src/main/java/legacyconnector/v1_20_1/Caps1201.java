@@ -76,6 +76,15 @@ public final class Caps1201 {
         return nativeGet(recv, cap, null, true);
     }
 
+    /**
+     * {@code getCapability(cap, side)} of a game object (entity, block entity, stack, chunk) that its class does not override: what is attached to it,
+     * then NeoForge's capabilities. Forge 1.20.1's game objects were providers themselves; the layer's mixins make them implement the facade again with
+     * this as the body, so a mod that hands one around as a provider keeps the object itself (a later cast back to the entity works).
+     */
+    public static <T> LazyOptional<T> objectGetCapability(Object recv, Capability<T> cap, Direction side) {
+        return nativeGet(recv, cap, side, true);
+    }
+
     /** {@code super.getCapability(cap, side)} of a legacy class whose parent is a Minecraft class: what the base object offers by itself. */
     public static <T> LazyOptional<T> superGetCapability(Object recv, Capability<T> cap, Direction side) {
         LazyOptional<T> found = nativeGet(recv, cap, side, false);
@@ -98,16 +107,38 @@ public final class Caps1201 {
         return superGetCapability(recv, cap, null);
     }
 
+    /** Objects whose legacy capabilities a NeoForge provider of the layer is asking on this thread (see {@link #bridged}). */
+    private static final ThreadLocal<java.util.Set<Object>> BRIDGING = ThreadLocal.withInitial(() -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+
+    /**
+     * The NeoForge capability providers the layer registers for legacy block entities, entities and items ask the object's Forge {@code getCapability}.
+     * An object whose class does not override it answers with {@link #objectGetCapability}, which ends by asking NeoForge, which asks the same provider
+     * again: the server overflowed its stack ticking such an entity (a mob of a pack mod looked up an item handler). While a provider asks an object, the
+     * object's own body does not ask NeoForge again (its attached providers still answer), and a nested ask for the same object answers nothing.
+     */
+    public static <T> T bridged(Object object, java.util.function.Supplier<T> ask) {
+        java.util.Set<Object> busy = BRIDGING.get();
+        if (!busy.add(object)) return null;
+        try {
+            return ask.get();
+        } finally {
+            busy.remove(object);
+        }
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static <T> LazyOptional<T> nativeGet(Object recv, Capability<T> cap, Direction side, boolean askNeoForge) {
         List<ICapabilityProvider> attached = attached(recv);
         if (attached != null) {
             for (ICapabilityProvider p : attached) {
+                // a handler may attach the object itself (it is its own provider, as on Forge): asking it again would not end
+                if (p == recv) continue;
                 LazyOptional<T> lo = p.getCapability(cap, side);
                 if (lo.isPresent()) return lo;
             }
         }
-        if (!askNeoForge) return LazyOptional.empty();
+        // a capability field a mod never filled (Forge compared it by identity, so its providers answered nothing): no NeoForge capability to ask
+        if (!askNeoForge || cap == null || BRIDGING.get().contains(recv)) return LazyOptional.empty();
         Object instance = null;
         if (recv instanceof BlockEntity be && cap.mcc$block != null && be.getLevel() != null) {
             BlockCapability c = cap.mcc$block;

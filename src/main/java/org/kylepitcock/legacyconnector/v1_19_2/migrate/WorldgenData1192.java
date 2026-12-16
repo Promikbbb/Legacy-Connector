@@ -211,7 +211,8 @@ public final class WorldgenData1192 {
     }
 
     private static JsonElement encodeConfigured(ResourceLocation id, ConfiguredFeature<?, ?> feature) {
-        var result = encode(ConfiguredFeature.DIRECT_CODEC, feature);
+        ConfiguredFeature<?, ?> adapted = org.kylepitcock.legacyconnector.v1_16_5.world.TwinOres1165.adaptConfiguredFeature(feature);
+        var result = encode(ConfiguredFeature.DIRECT_CODEC, adapted);
         if (result.error().isPresent()) {
             // placed features, biome modifiers and tree growers still name it: a feature that places nothing keeps the id bound (one unbound id
             // stops the world registries from loading)

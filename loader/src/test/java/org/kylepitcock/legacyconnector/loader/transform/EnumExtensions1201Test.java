@@ -92,6 +92,56 @@ class EnumExtensions1201Test implements Opcodes {
         assertFalse(constants.contains("ENCHANTED_FOREST"));
     }
 
+    /**
+     * The shape of a mod that creates its grass colour modifiers through its own static method: {@code make(name, modifier)} computes the namespaced name
+     * ({@code prefix(name).toString()}) and passes it as both names; the constants are string constants only at the callers of {@code make}.
+     */
+    private static byte[] wrapperClass() {
+        ClassNode n = new ClassNode();
+        n.version = V17;
+        n.access = ACC_PUBLIC;
+        n.name = "mod/Grass";
+        n.superName = "java/lang/Object";
+        String makeDesc = "(Ljava/lang/String;L" + GRASS + "$ColorModifier;)L" + GRASS + ";";
+        MethodNode make = new MethodNode(ACC_PRIVATE | ACC_STATIC, "make", makeDesc, null, null);
+        make.visitVarInsn(ALOAD, 0);
+        make.visitMethodInsn(INVOKESTATIC, "mod/Mod", "prefix", "(Ljava/lang/String;)Ljava/lang/String;", false);
+        make.visitVarInsn(ASTORE, 0);
+        make.visitVarInsn(ALOAD, 0);
+        make.visitVarInsn(ALOAD, 0);
+        make.visitVarInsn(ALOAD, 1);
+        make.visitMethodInsn(INVOKESTATIC, ROUND, "createGrassColorModifier", GRASS_DESC, false);
+        make.visitInsn(ARETURN);
+        make.visitMaxs(3, 2);
+        n.methods.add(make);
+        MethodNode clinit = new MethodNode(ACC_STATIC, "<clinit>", "()V", null, null);
+        for (String name : new String[] {"enchanted_forest", "swamp"}) {
+            clinit.visitLdcInsn(name);
+            clinit.visitInsn(ACONST_NULL);
+            clinit.visitMethodInsn(INVOKESTATIC, "mod/Grass", "make", makeDesc, false);
+            clinit.visitInsn(POP);
+        }
+        clinit.visitInsn(RETURN);
+        clinit.visitMaxs(2, 0);
+        n.methods.add(clinit);
+        ClassWriter w = new ClassWriter(0);
+        n.accept(w);
+        return w.toByteArray();
+    }
+
+    @Test
+    void createCallsThroughTheModsOwnWrapperAreDeclaredFromTheWrappersCallers() {
+        byte[] original = wrapperClass();
+        Map<String, byte[]> classes = new LinkedHashMap<>(Map.of("mod/Grass.class", original));
+        EnumExtensions1201.Result r = EnumExtensions1201.apply(classes, "twilightforest");
+        assertTrue(r.unresolved.isEmpty(), r.unresolved.toString());
+        assertEquals(2, r.entries.size());
+        assertEquals("TWILIGHTFOREST_enchanted_forest", r.entries.get(0).field(), "the name EnumBind derives from 'twilightforest:enchanted_forest'");
+        assertEquals("\"twilightforest:enchanted_forest\"", r.entries.get(0).params().get(0), "the serialized name biome files use, known from the start");
+        assertEquals("TWILIGHTFOREST_swamp", r.entries.get(1).field());
+        assertEquals(original, classes.get("mod/Grass.class"), "the wrapper's code is left as it is");
+    }
+
     @Test
     void armPoseUsesFmlParameterProviderInsteadOfANullTransformer() {
         EnumExtensions1201.Spec spec = EnumExtensions1201.SPECS.stream()

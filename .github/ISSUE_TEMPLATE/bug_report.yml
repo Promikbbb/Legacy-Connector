@@ -37,7 +37,7 @@ body:
     attributes:
       label: Legacy Connector version
       description: It is also printed at the top of logs/legacyconnector-report.txt.
-      placeholder: "0.3.16"
+      placeholder: "0.6.0 or 0.6.0-nightly.xxx"
     validations:
       required: true
 
@@ -45,7 +45,7 @@ body:
     id: neoforge-version
     attributes:
       label: NeoForge version
-      placeholder: "21.1.265"
+      placeholder: "21.1.268"
     validations:
       required: true
 
@@ -58,9 +58,9 @@ body:
   - type: textarea
     id: latest-log
     attributes:
-      label: latest.log (attach the file)
-      description: Drag `logs/latest.log` into this box from the run where the bug happened. Zip it if GitHub refuses it.
-      placeholder: Drag logs/latest.log here (it appears as a link)
+      label: latest.log or /legacyconnector report bundle zip (attach the file)
+      description: Drag `logs/legacyconnector-bundle-<time>.zip` (from `/legacyconnector report`) OR `logs/latest.log` into this box from the run where the bug happened. Zip it if GitHub refuses it.
+      placeholder: Drag the bundle zip or logs/latest.log here (it appears as a link)
     validations:
       required: true
 
@@ -68,7 +68,7 @@ body:
     id: report
     attributes:
       label: legacyconnector-report.txt and crash report (attach the files)
-      description: Drag `logs/legacyconnector-report.txt` and, if the game crashed, the newest file from `crash-reports/`.
+      description: Drag `logs/legacyconnector-report.txt` and, if the game crashed, the newest file from `crash-reports/`. If you attached a `/legacyconnector report` bundle zip above, just write "in bundle zip".
     validations:
       required: true
 

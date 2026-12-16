@@ -37,6 +37,15 @@ public interface IConfigEvent {
         return new Of(new ModConfigEvent.Unloading(LegacyModConfig.modConfigOf(config)));
     }
 
+    /**
+     * Forge's table of the three factories ({@code Bindings.getConfigConfiguration().get().reloading().apply(config)}: a mod that reloads a config by hand
+     * fires the event the way FML would).
+     */
+    record ConfigConfig(java.util.function.Function<Object, IConfigEvent> loading, java.util.function.Function<Object, IConfigEvent> reloading,
+            java.util.function.Function<Object, IConfigEvent> unloading) {
+        public static final ConfigConfig FACTORIES = new ConfigConfig(IConfigEvent::loading, IConfigEvent::reloading, IConfigEvent::unloading);
+    }
+
     /** The event of a factory. */
     record Of(ModConfigEvent event) implements IConfigEvent {
         @Override

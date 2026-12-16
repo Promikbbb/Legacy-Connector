@@ -23,6 +23,25 @@ public abstract class GlobalLootModifierSerializer1182<T extends IGlobalLootModi
         return org.kylepitcock.legacyconnector.v1_18_2.migrate.RegistryNames1182.getRegistryName(this);
     }
 
+    /**
+     * Forge's {@code ForgeRegistryEntry.setRegistryName}, typed as this class: Forge 36 mods compiled the call with this return type, which the
+     * rows on {@code Object} (1.18.2 stage) do not match. (Restored: an integration merge had dropped them; their loot modifiers failed to link.)
+     */
+    public GlobalLootModifierSerializer1182<T> setRegistryName(ResourceLocation name) {
+        org.kylepitcock.legacyconnector.v1_18_2.migrate.RegistryNames1182.setRegistryName(this, name);
+        return this;
+    }
+
+    public GlobalLootModifierSerializer1182<T> setRegistryName(String name) {
+        org.kylepitcock.legacyconnector.v1_18_2.migrate.RegistryNames1182.setRegistryName(this, name);
+        return this;
+    }
+
+    public GlobalLootModifierSerializer1182<T> setRegistryName(String namespace, String path) {
+        org.kylepitcock.legacyconnector.v1_18_2.migrate.RegistryNames1182.setRegistryName(this, namespace, path);
+        return this;
+    }
+
     public abstract T read(ResourceLocation location, JsonObject object, LootItemCondition[] conditions);
 
     public abstract JsonObject write(T instance);

@@ -113,6 +113,32 @@ class Mc1192JarsTest {
         assertEquals(LegacyVersion.V1_19_2, inspect(jar("i3.jar", toml("[43,)", "*", "*"), null)).sourceVersion);
     }
 
+    /** ATM8 run 94: SmartBrainLib 1.19.2 says minecraft [1.19,) and Forge [40,); only its file name says 1.19.2. */
+    @Test
+    void rangeOverBothVersionsWithA119FileName() throws IOException {
+        LegacyJar j = inspect(jar("SmartBrainLib-forge-1.19.2-1.9.jar", toml("[40,)", "[40,)", "[1.19,)"), null));
+        assertEquals(LegacyVersion.V1_19_2, j.sourceVersion);
+        assertEquals(LegacyVersion.V1_19_2, inspect(jar("lib-1.19-2.0.jar", toml("[40,)", "[40,)", "[1.19,)"), null)).sourceVersion);
+        // 1.19.3 / 1.19.4, a later name beside it, a later API, or Forge 44+: not taken
+        assertNull(inspect(jar("lib-1.19.4-1.0.jar", toml("[40,)", "[40,)", "[1.19,)"), null)).sourceVersion);
+        assertNull(inspect(jar("lib-1.19.2-1.20.1-1.0.jar", toml("[40,)", "[40,)", "[1.19,)"), null)).sourceVersion);
+        assertNull(inspect(jar("lib-1.19.2-1.0.jar", toml("[40,)", "[40,)", "[1.19,)"), "net/minecraft/core/registries/BuiltInRegistries")).sourceVersion);
+        assertNull(inspect(jar("lib-1.19.2-2.0.jar", toml("[45,)", "[45,)", "[1.19,)"), null)).sourceVersion);
+    }
+
+    /** ATM8 (Iron Furnaces 1.19.2): every range is a build-template placeholder that was never filled in; it says nothing, the file name does. */
+    @Test
+    void unfilledTemplatePlaceholdersAreNoRange() throws IOException {
+        LegacyJar j = inspect(jar("ironfurnaces-1.19.2-3.6.5.jar",
+                toml("${loader_version_range}", "${forge_version_range}", "${minecraft_version_range}"), null));
+        assertNotNull(j);
+        assertEquals(LegacyVersion.V1_19_2, j.sourceVersion, String.valueOf(j.versionEvidence));
+        // a placeholder jar with a later file name stays a 1.20.1 jar
+        LegacyJar later = inspect(jar("furnaces-1.20.1-4.0.jar",
+                toml("${loader_version_range}", "${forge_version_range}", "${minecraft_version_range}"), null));
+        assertTrue(later == null || later.sourceVersion == null);
+    }
+
     @Test
     void srgIdsOnlyOlderGameHasCount() throws IOException {
         var only = new java.util.TreeSet<>(org.kylepitcock.legacyconnector.loader.mapping.SrgMojangTable.onlyIn("1.19.2"));

@@ -45,9 +45,22 @@ class GenerationSettingsBuilder1182Test {
         Worldgen1192.addFeature(Worldgen1192.addFeature(forge, GenerationStep.Decoration.VEGETAL_DECORATION, placed), GenerationStep.Decoration.VEGETAL_DECORATION, placed);
         assertEquals(1, modifier.getFeatures(GenerationStep.Decoration.UNDERGROUND_ORES).size());
         assertEquals(2, modifier.getFeatures(GenerationStep.Decoration.VEGETAL_DECORATION).size());
-        // Forge's live lists are the modifier's
-        assertSame(modifier.getFeatures(GenerationStep.Decoration.UNDERGROUND_ORES), ((GenerationSettingsBuilder1182) forge).getFeatures(GenerationStep.Decoration.UNDERGROUND_ORES));
+        // Forge's live lists are the modifier's: a 1.16 mod adds a Supplier<ConfiguredFeature> to them, which lands as a placed feature
+        List<Holder<PlacedFeature>> live = ((GenerationSettingsBuilder1182) forge).getFeatures(GenerationStep.Decoration.UNDERGROUND_ORES);
+        assertSame(modifier.getFeatures(GenerationStep.Decoration.UNDERGROUND_ORES).get(0), live.get(0));
+        addSupplier(live, () -> ore);
+        List<Holder<PlacedFeature>> ores = modifier.getFeatures(GenerationStep.Decoration.UNDERGROUND_ORES);
+        assertEquals(2, ores.size());
+        assertSame(ore, ores.get(1).value().feature().value());
+        assertEquals(net.minecraft.world.level.levelgen.placement.BiomeFilter.biome(), ores.get(1).value().placement().get(0));
+        ores.remove(1);
         assertEquals(1, forge.build().features().get(GenerationStep.Decoration.UNDERGROUND_ORES.ordinal()).size());
         assertSame(modifier, GenerationSettingsBuilder1182.unwrap(forge));
+    }
+
+    /** What 1.16's {@code generation.getFeatures(step).add(() -> feature)} does after translation (the list is raw to the mod). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void addSupplier(List<?> list, java.util.function.Supplier<ConfiguredFeature<?, ?>> feature) {
+        ((List) list).add(feature);
     }
 }

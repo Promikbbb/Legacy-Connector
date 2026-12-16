@@ -1,0 +1,13 @@
+# 1.19.2 -> 1.20.1 (forward stage C). Methods 1.21.1 declares abstract that a 1.19.2 class never had to write; columns as in forward/1.20.1/mc-defaults.tsv
+# (owner, name, descriptor, static helper taking the receiver as Object then the parameters, requires). A method with a 1.19.2 form goes in mc-bridges.tsv
+# instead: never list one method in both files. Keep rows under a section header of their own (parallel work merges).
+
+# --- ATM8 common gaps (helpers in org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192)
+net/minecraft/world/item/crafting/CraftingRecipe	category	()Lnet/minecraft/world/item/crafting/CraftingBookCategory;	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.craftingCategory	-
+net/minecraft/world/level/LevelReader	enabledFeatures	()Lnet/minecraft/world/flag/FeatureFlagSet;	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.enabledFeatures	-
+net/minecraft/world/level/LevelReader	registryAccess	()Lnet/minecraft/core/RegistryAccess;	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.registryAccess	-
+net/minecraft/core/HolderSet	unwrapKey	()Ljava/util/Optional;	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.unwrapKey	-
+net/minecraft/world/item/TooltipFlag	isCreative	()Z	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.isCreative	-
+net/minecraft/nbt/Tag	sizeInBytes	()I	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.tagSize	-
+net/minecraft/world/level/lighting/LightEventListener	propagateLightSources	(Lnet/minecraft/world/level/ChunkPos;)V	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.propagateLightSources	-
+net/minecraft/world/inventory/ItemCombinerMenu	createInputSlotDefinitions	()Lnet/minecraft/world/inventory/ItemCombinerMenuSlotDefinition;	org/kylepitcock/legacyconnector/v1_19_2/migrate/AbstractGaps1192.combinerSlots	-

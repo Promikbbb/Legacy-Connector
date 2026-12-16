@@ -69,10 +69,10 @@ public class BlockDoublePlant extends BlockBush implements IGrowable {
 
     @Override
     public Item getItemDropped(IBlockState state, Random rand, int fortune) {
-        if (state.getValue(HALF) == EnumBlockHalf.UPPER) return null;
+        if (state.getValue(HALF) == EnumBlockHalf.UPPER) return legacyconnector.v1_12_2.net.minecraft.init.Items.AIR;
         EnumPlantType t = state.getValue(VARIANT);
-        if (t == EnumPlantType.FERN) return null;
-        if (t == EnumPlantType.GRASS) return rand.nextInt(8) == 0 ? legacyconnector.v1_12_2.net.minecraft.init.Items.WHEAT_SEEDS : null;
+        if (t == EnumPlantType.FERN) return legacyconnector.v1_12_2.net.minecraft.init.Items.AIR;
+        if (t == EnumPlantType.GRASS) return rand.nextInt(8) == 0 ? legacyconnector.v1_12_2.net.minecraft.init.Items.WHEAT_SEEDS : legacyconnector.v1_12_2.net.minecraft.init.Items.AIR;
         return super.getItemDropped(state, rand, fortune);
     }
 

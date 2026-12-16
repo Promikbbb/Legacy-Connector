@@ -153,7 +153,9 @@ public final class LegacyLibChannel {
         ResourceLocation id = buf.readResourceLocation();
         Reg r = BY_ID.get(id);
         if (r == null) throw new IllegalStateException("Unknown legacy library packet " + id);
-        return new Payload(id, r.decoder.apply(buf));
+        // the 1.20.1 libraries handed the decoder the payload's own buffer: bytes it left unread were dropped with it, where 1.21.1 rejects the packet
+        RegistryFriendlyByteBuf view = new RegistryFriendlyByteBuf(buf.readSlice(buf.readableBytes()), buf.registryAccess());
+        return new Payload(id, r.decoder.apply(view));
     }
 
     private static void handle(Payload p, IPayloadContext ctx) {

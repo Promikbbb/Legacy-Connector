@@ -45,6 +45,8 @@ public final class Forge1201Runtime {
         // packets of 1.20.1 Architectury mods to clients whose ids the server never declared
         org.kylepitcock.legacyconnector.v1_20_1.migrate.ArchitecturyNetCompat.install();
         modBus.addListener(Forge1201Runtime::onLoadComplete);
+        // Forge 1.20.1 registry ids 1.21.1 renamed or dropped (attributes, a loot condition, the NBT ingredients): aliases and stand-in types
+        modBus.addListener(ForgeIds1201::onRegister);
         // server configs read while the first data packs load (trade events): NeoForge fires those before the world's configs load
         org.kylepitcock.legacyconnector.v1_20_1.migrate.EarlyServerConfigs1201.install(modBus, modIds);
         modBus.addListener(net.neoforged.bus.api.EventPriority.LOWEST, (net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent e) -> LoadGuard1201.loadingDone());
@@ -82,6 +84,8 @@ public final class Forge1201Runtime {
         org.kylepitcock.legacyconnector.v1_16_5.migrate.Registry1165.install(modBus, modIds);
         modBus.addListener((net.neoforged.neoforge.registries.RegisterEvent e) -> legacyconnector.v1_20_1.net.minecraftforge.registries.ForgeRegistryWrapper.flushDeferred(e));
         modBus.addListener(org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyEnchantments::onNewRegistry);
+        modBus.addListener(net.neoforged.bus.api.EventPriority.HIGH, (net.neoforged.neoforge.registries.RegisterEvent e) ->
+                org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyEnchantments.onRegister(e, modIds()));
         org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyComponents.COMPONENTS.register(modBus);
         modBus.addListener((net.neoforged.neoforge.registries.RegisterEvent e) -> {
             if (e.getRegistryKey().equals(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_CODECS)) {
@@ -103,6 +107,7 @@ public final class Forge1201Runtime {
         // Item.maxDamage / maxStackSize written by reflection while mods load: the item's default max_damage / max_stack_size components
         modBus.addListener(org.kylepitcock.legacyconnector.v1_20_1.migrate.ItemComponentFields1201::onModifyDefaultComponents);
         org.kylepitcock.legacyconnector.core.pack.GeneratedPack.addContributor(org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyJukeboxSongs::contribute);
+        org.kylepitcock.legacyconnector.core.pack.GeneratedPack.addContributor(org.kylepitcock.legacyconnector.v1_20_1.migrate.DataDrivenEntries1201::contribute);
         org.kylepitcock.legacyconnector.core.pack.GeneratedPack.addContributor(org.kylepitcock.legacyconnector.v1_20_1.migrate.DungeonMobs1201::contribute);
         org.kylepitcock.legacyconnector.core.pack.GeneratedPack.addLateContributor(org.kylepitcock.legacyconnector.v1_20_1.migrate.LenientData1201::contribute);
         modBus.addListener(legacyconnector.v1_20_1.net.minecraftforge.network.simple.SimpleChannel::registerAll);
@@ -289,7 +294,7 @@ public final class Forge1201Runtime {
             BlockCapability neo, Capability forge) {
         event.registerBlockEntity(neo, type, (be, side) -> {
             if (!(be instanceof ICapabilityProvider p)) return null;
-            return p.getCapability(forge, (net.minecraft.core.Direction) side).resolve().orElse(null);
+            return Caps1201.bridged(be, () -> p.getCapability(forge, (net.minecraft.core.Direction) side).resolve().orElse(null));
         });
     }
 
@@ -298,7 +303,7 @@ public final class Forge1201Runtime {
             net.neoforged.neoforge.capabilities.ItemCapability neo, Capability forge) {
         event.registerItem(neo, (stack, ctx) -> {
             ICapabilityProvider p = Caps1201.itemProvider((net.minecraft.world.item.ItemStack) stack);
-            return p == null ? null : p.getCapability(forge, null).resolve().orElse(null);
+            return p == null ? null : Caps1201.bridged(stack, () -> p.getCapability(forge, null).resolve().orElse(null));
         }, item);
     }
 
@@ -307,7 +312,7 @@ public final class Forge1201Runtime {
             EntityCapability neo, Capability forge) {
         event.registerEntity(neo, type, (entity, ctx) -> {
             if (!(entity instanceof ICapabilityProvider p)) return null;
-            return p.getCapability(forge, ctx instanceof net.minecraft.core.Direction d ? d : null).resolve().orElse(null);
+            return Caps1201.bridged(entity, () -> p.getCapability(forge, ctx instanceof net.minecraft.core.Direction d ? d : null).resolve().orElse(null));
         });
     }
 }

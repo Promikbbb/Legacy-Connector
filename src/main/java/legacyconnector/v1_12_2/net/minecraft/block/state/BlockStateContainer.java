@@ -361,8 +361,19 @@ public class BlockStateContainer {
         }
 
         @Override
+        /**
+         * As 1.12's StateImplementation: the block's per-state answer ({@code Block.getMaterial(IBlockState)}, which mods override and which a
+         * vanilla block answers from 1.12.2's table). Reading the material field skipped both: every vanilla block without a shim class of
+         * its own was ROCK (fences, panes, wool), so a mod comparing materials (Immersive Engineering's fences joining wooden fences) failed.
+         */
         public Material getMaterial() {
-            Material m = block.getMaterialLegacy();
+            Material m;
+            try {
+                m = block.getMaterial(this);
+            } catch (RuntimeException | LinkageError e) {
+                m = null;
+            }
+            if (m == null) m = block.getMaterialLegacy();
             return m != null ? m : Material.ROCK;
         }
 

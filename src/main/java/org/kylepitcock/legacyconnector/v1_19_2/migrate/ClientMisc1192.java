@@ -31,4 +31,14 @@ public final class ClientMisc1192 {
         }
         return "en_us";
     }
+
+    /** {@code LanguageInfo.getName()} (also {@code com.mojang.bridge.game.Language.getName()}): the record's {@code name()}. */
+    public static String languageName(LanguageInfo info) {
+        return info.name();
+    }
+
+    /** {@code LanguageInfo.getRegion()} (also {@code com.mojang.bridge.game.Language.getRegion()}): the record's {@code region()}. */
+    public static String languageRegion(LanguageInfo info) {
+        return info.region();
+    }
 }

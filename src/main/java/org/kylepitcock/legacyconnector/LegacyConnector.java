@@ -144,6 +144,10 @@ public final class LegacyConnector {
 
     public LegacyConnector(IEventBus modBus, ModContainer container) {
         BETA_ENTITIES.register(modBus);
+        // what the mixin plugin found during class transforms (it must not load the report classes there)
+        org.kylepitcock.legacyconnector.mixinplugin.LegacyMixinPlugin.recordDroppedInjections();
+        modBus.addListener(net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent.class,
+                e -> org.kylepitcock.legacyconnector.mixinplugin.LegacyMixinPlugin.recordDroppedInjections());
         if (!Flags.FORGE1201_MODS.get("").isEmpty()) {
             org.kylepitcock.legacyconnector.v1_20_1.Forge1201Runtime.init(modBus);
             // translated 1.20.1 jars are plain NeoForge mods: the problems collector knows them by id
@@ -199,6 +203,7 @@ public final class LegacyConnector {
         org.kylepitcock.legacyconnector.core.emulation.LegacyEmulation.init();
         FEATURES.register(modBus);
         org.kylepitcock.legacyconnector.v1_17_1.world.Features1171.register(modBus);
+        org.kylepitcock.legacyconnector.v1_16_5.world.TwinOres1165.register(modBus);
         org.kylepitcock.legacyconnector.v1_17_1.world.structure.Structures1171.install();   // 1.17 structure sets from code (forward stage A2)   // 1.17 decorated features and patches (forward stage A2)
         CHUNK_GENERATORS.register(modBus);
         BIOME_SOURCES.register(modBus);

@@ -82,8 +82,36 @@ final class Datagen1201 {
 
     /** A class of a vanilla or NeoForge data generation package ({@link #DATAGEN_PREFIXES}). */
     static boolean datagenPrefix(String owner) {
+        if (plainFunctionType(owner) || runtimeJsonBuilder(owner)) return false;
         for (String p : DATAGEN_PREFIXES) if (owner.startsWith(p)) return true;
         return false;
+    }
+
+    /**
+     * {@code PropertyDispatch}'s {@code TriFunction}/{@code QuadFunction}/{@code PentaFunction} live in a model generation package but are plain functional
+     * interfaces that mods reuse in run-time code (a block's sound type computed through a {@code QuadFunction} of its state, level, position and entity):
+     * a method taking one is not data generation, and emptying it made the block answer a null sound type (a crash when the block broke).
+     */
+    static boolean plainFunctionType(String owner) {
+        return owner.startsWith("net/minecraft/data/models/blockstates/PropertyDispatch$") && owner.endsWith("Function");
+    }
+
+    /**
+     * Vanilla's model and block-state JSON builders ({@code net.minecraft.data.models.model}: {@code DelegatedModel}, {@code ModelTemplate(s)},
+     * {@code TextureMapping}, {@code ModelLocationUtils}; {@code net.minecraft.data.models.blockstates}: {@code MultiVariantGenerator}, {@code Variant},
+     * {@code PropertyDispatch}, {@code MultiPartGenerator}) are values that only build JSON; 1.21.1 still has them with the same members. Mods use them at
+     * run time to fill a resource pack they generate in memory: GTCEu builds every material block's and item's model and block state with them when the
+     * models reload (emptied as data generation, its pack stayed empty and thousands of blocks and items had no model). Using them is not data
+     * generation; a provider that builds JSON with them is still one by its own class.
+     */
+    static boolean runtimeJsonBuilder(String owner) {
+        return owner.startsWith("net/minecraft/data/models/model/") || owner.startsWith("net/minecraft/data/models/blockstates/");
+    }
+
+    /** The static JSON helpers of vanilla's model generators ({@code BlockModelGenerators.createSimpleBlock}): run-time usable like the builders above. */
+    private static boolean runtimeJsonHelper(MethodInsnNode call) {
+        return call.getOpcode() == Opcodes.INVOKESTATIC
+                && (call.owner.equals("net/minecraft/data/models/BlockModelGenerators") || call.owner.equals("net/minecraft/data/models/ItemModelGenerators"));
     }
 
     private static boolean datagenName(String owner) {
@@ -120,6 +148,7 @@ final class Datagen1201 {
         // the world generation "BlockStateProvider" (stateproviders) shares its name with the model data provider
         if (owner.startsWith("net/minecraft/world/level/levelgen/")) return false;
         if (DATAGEN_CLASSES.contains(owner)) return true;
+        if (plainFunctionType(owner) || runtimeJsonBuilder(owner)) return false;
         if (runtimeClassOfBuilder(owner)) return false;
         if (nameMatches(owner)) return !runtimeTypeOfABuilder(owner);
         for (String p : DATAGEN_PREFIXES) if (owner.startsWith(p)) return true;
@@ -722,7 +751,7 @@ final class Datagen1201 {
         for (Type t : Type.getArgumentTypes(m.desc)) {
             if (t.getSort() == Type.OBJECT && t.getInternalName().equals("net/neoforged/neoforge/data/event/GatherDataEvent")) datagen = true;
         }
-        if (!datagen) datagen = usesDatagenOnly(m, jar, datagenClasses);
+        if (!datagen) datagen = usesDatagenOnly(m, jar, datagenClasses) && !buildsRunTimeObject(m, jar, datagenClasses);
         if (!datagen) return false;
         m.signature = null;
         m.instructions.clear();
@@ -760,6 +789,22 @@ final class Datagen1201 {
         return true;
     }
 
+    /**
+     * A method that makes and returns an object of a run-time class of the jar (a factory, a builder's {@code build()}) is run-time code, even when it
+     * also fills in data generation details on the way: Create Enchantment Industry's advancement builder sets the vanilla advancement builder's display
+     * and returns the mod's own advancement holder, which its block entities read at run time (emptied, every holder was null and placing a block failed).
+     */
+    static boolean buildsRunTimeObject(MethodNode m, Set<String> jar, Set<String> datagenClasses) {
+        Type ret = Type.getReturnType(m.desc);
+        if (ret.getSort() != Type.OBJECT) return false;
+        String type = ret.getInternalName();
+        if (!jar.contains(type) || datagenClasses.contains(type)) return false;
+        for (AbstractInsnNode in : m.instructions) {
+            if (in instanceof TypeInsnNode t && t.getOpcode() == Opcodes.NEW && t.desc.equals(type)) return true;
+        }
+        return false;
+    }
+
     /** Whether the class or one of its superclasses inside the jar is {@code type} (a builder step returning {@code this}). */
     private static boolean isSelfOrSuper(ClassNode owner, String type, Map<String, ClassNode> byName) {
         for (ClassNode c = owner; c != null; c = c.superName == null ? null : byName.get(c.superName)) {
@@ -793,6 +838,7 @@ final class Datagen1201 {
             // Runtime initialization may query this mode before doing optional datagen bookkeeping.
             if (in instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESTATIC
                     && DATAGEN_LOADER.equals(call.owner) && "isRunningDataGen".equals(call.name) && "()Z".equals(call.desc)) continue;
+            if (in instanceof MethodInsnNode helper && runtimeJsonHelper(helper)) continue;
             String owner = null;
             if (in instanceof MethodInsnNode mi) owner = mi.owner;
             else if (in instanceof FieldInsnNode fi) owner = fi.owner;
@@ -802,6 +848,10 @@ final class Datagen1201 {
             // a static constant of a provider class of the jar (Ars Nouveau BlockTagProvider.FLOURISHING_LOGS): the shell keeps its static fields
             if (in instanceof FieldInsnNode sf && sf.getOpcode() == Opcodes.GETSTATIC && jar.contains(sf.owner) && !datagenType(Type.getType(sf.desc))) continue;
             if (owner != null && jar.contains(owner) && !datagenRole(owner) && (in.getOpcode() == Opcodes.INVOKESTATIC || in.getOpcode() == Opcodes.GETSTATIC)) continue;
+            // a static helper of the jar's own provider class whose signature names no data generation type: the shell keeps its static methods, so a
+            // run-time caller still reaches it (Registrate's creative tab supplier names the tab with RegistrateLangProvider.toEnglishName; emptied, the
+            // supplier returned null and the tab's registration failed)
+            if (in instanceof MethodInsnNode sm && sm.getOpcode() == Opcodes.INVOKESTATIC && jar.contains(sm.owner) && !descriptorUsesDatagen(sm.desc)) continue;
             // a class of the jar is judged by the verdict on the class (not by its name): AE2's EntropyRecipeBuilder is also what its recipe serializer reads JSON with
             if (owner != null && jar.contains(owner)) {
                 if (datagenClasses.contains(owner)) return true;

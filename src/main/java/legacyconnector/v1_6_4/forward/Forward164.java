@@ -130,7 +130,7 @@ public final class Forward164 {
 
     /** 1.6.4 {@code GameSettings.renderDistance}: 0 far (16 chunks), 1 normal (8), 2 short (4), 3 tiny (2). */
     public static int renderDistance(legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings settings) {
-        int chunks = settings.renderDistanceChunks;
+        int chunks = legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings.mcc$get$renderDistanceChunks(settings);
         return chunks >= 16 ? 0 : chunks >= 8 ? 1 : chunks >= 4 ? 2 : 3;
     }
 
@@ -381,7 +381,6 @@ public final class Forward164 {
     /** 1.6.4 {@code GameSettings.renderDistance = v}: 0 far (16 chunks), 1 normal (8), 2 short (4), 3 tiny (2). */
     public static void setRenderDistance(legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings settings, int value) {
         int chunks = new int[] {16, 8, 4, 2}[value & 3];
-        settings.renderDistanceChunks = chunks;
         settings.setOptionFloatValue(legacyconnector.v1_7_10.net.minecraft.client.settings.GameSettings.Options.RENDER_DISTANCE, chunks);
     }
 

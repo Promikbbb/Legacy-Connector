@@ -450,7 +450,171 @@ First error per mod, grouped:
   path prints no block/item self tests, so every mod (the failing ones included) came out "loads". Teaching it the 1.20.1 report (or rating from the
   corpus runner's results.json) is a tooling task of its own.
 
+### Status after the second round (2026-12-14, commits 93cf9b441..3c2225cb6)
+
+Whole-pack server run (`--pack`, 7 starts): 173 native, **145 load** (was 137), **21 fail** (was 30), Dark Mode Everywhere now classed client-only.
+Newly loading: EvilCraft, Integrated Dynamics/Tunnels/Terminals/Crafting, Cooking for Blockheads, Farming for Blockheads, Crafting Tweaks, Waystones.
+
+- **R50 Forge's mob effect register order** (RegisterOrder1201): translated handlers get the mob effect RegisterEvent after every handler had the block
+  event. Only mob effects move (fluids must stay before blocks: translated fluid blocks take the fluid at construction). An early version reordered
+  per listener and right after its own block event; Cyclops Core's config handler then saw mob effects before its ModBase queued them.
+- **R51 translated mod ids known before construction** (Forge1201Runtime.modIds reads the loader flag on first use): mods construct in parallel and a
+  ConfigHandler registered before this mod's init took the unguarded path (the EvilCraft failure only showed when run alone: a timing race).
+- **R52 item fluid handlers in common setup**: FluidUtil.getFluidHandler(stack) asks the item's initCapabilities provider first; a legacy subclass of
+  the fluid stack templates answers FLUID_HANDLER_ITEM with itself through super.getCapability (Forge's templates were their own providers).
+- **R53 enchanted stacks before a world**: a mod's data-driven enchantment has no holder before a world loads; it is left off such stacks (creative
+  tab entries built in setup) instead of throwing and stopping the mod's setup (EvilCraft's structure type was never registered: data pack load failed).
+- **R54 newest-schema probe** (`DataFixer.getSchema` beyond the running version answers 1.20.1's schema). Structurize passes its production guard; the
+  corpus runner is a development environment where Structurize has a second, dev-only check (`FMLEnvironment.production` false), so Structurize,
+  MineColonies and Multi-Piston could not be confirmed here.
+- **R55 Balm client models and image buttons** (BalmClientCompat): links offline; client only, untested in a client.
+- `tools/compat/from_client.py` rates 1.20.1 runs; `docs/data/mods.json` now has the whole-pack server run (151 new 1.20.1 entries: content
+  registered = partial, no self test).
+
+Still failing, with the reason:
+- Create 1.20.1 (and Colorwheel): VerifyError in Steam 'n' Rails' mixin handler into Create's Train (local capture). Mixin handling was left alone on
+  purpose (coordinator rule); needs whoever owns mixin repair.
+- **Hyperbox regression** (loaded in the 2026-12-13 run): its nested Infiniverse 1.20.1 is dropped because native Ars Nouveau nests Infiniverse 2.x
+  (drop rule of 8a2a5d103), whose API lacks `UnregisterDimensionEvent`. A "keep the nested copy when the native build lacks what the mod uses" check was
+  tried and reverted: it misjudged table-bridged libraries (GeckoLib) and JarJar would still pick the 2.x copy. Real fix: side-by-side for nested
+  libraries (SideBySidePlanner only plans top-level jars).
+- AE2 addons (AE2 Things, Applied Mekanistics, Applied Botanics, AppliedFlux, ExtendedAE, AE Additions), Advanced Peripherals, Steam 'n' Rails, All The
+  Wizard Gear, Dyenamics and Friends, Eidolon: native-library API gaps (mixed sets), unchanged.
+- Twilight Delight: now past L2; needs the Farmer's Delight 1.20.1 bridge (`ForgeTags`), queued.
+- MythicBotany (LibX 1.21 rework), Refined Polymorph (Refined Storage 1.20.1 API), Lost Aether Content (a field of the Aether 1.20.1 classes), Runelic.
+
 ## 6. Next (queued 2026-12-13)
 
 ATM 8 (Minecraft 1.19.2) deep dive after this one. The jars are already copied to `_compat_jars/atm8-1.19.2/` (379). The README lists 1.19.2 as "Planned"
 (plan: `docs/wiki/Legacy-1.16-1.19-Plan.md`), so the 1.19.2 pipeline comes first, built as renames and diffs over the 1.20.1 pipeline.
+
+## 7. Recipes (2026-12-15)
+
+Source: run 89 of the pack (headless, original jars), `logs/kubejs/server.log`. Only the "Error parsing recipe" lines are real failures; KubeJS's own
+"Failed to parse recipe ... Falling back to vanilla" pre-parse warnings (35,929) and "Duplicate original recipe for id legacyconnector:unknown" (44,377)
+are noise (see Open below). Nothing here was tested in a game client; the counts after the fixes are expected from the unit tests and the cause of each
+group, not from a new run.
+
+**Serializer super calls (brief item 3).** Run 41 had 417 StackOverflowErrors (corail_woodcutter 407, dankstorage 6, laserio 4): a mod serializer's
+`super.fromJson` resolved to its own override. Already fixed for shaped, shapeless and single-item recipes before run 89 (none there). Now covered for every
+vanilla serializer a mod extends: `@special` rows for cooking, crafting-special and both smithing serializers (fromJson, fromNetwork, toNetwork) parse with
+the codec of the nearest game superclass (`RecipeSerializerCompat`), the Forge three-argument `fromJson` default goes to the two-argument one, and
+`RecipeCompat` refuses a re-entry with the same serializer and data (a readable JsonParseException instead of a StackOverflowError).
+
+**Recipe data (brief item 4).** 1,321 "Error parsing recipe" lines in run 89, by cause:
+
+| Cause | Lines | Fix |
+|---|---:|---|
+| static `ShapedRecipe.itemStackFromJson` called through a mod subclass (StrictShapedRecipe 763, ShapedEnergyTransferRecipe 336, enderchests/endertanks 4) | 1,103 | Forge rewrite rules walk the ancestors of static calls too |
+| reflective lookup of the `ShapedRecipe` statics (keyFromJson, patternFromJson, shrink, ...) (travelersbackpack) | 44 | `ReflectiveAdapters1201` stand-ins |
+| `Ingredient.values[0]` of a custom ingredient (`forge:nbt`, alchemistry with productivebees inputs) | 55 | `$get$values` row: one ItemValue per matching stack |
+| Forge `FluidStack.CODEC` (`FluidName`/`Amount`/`Tag`) (advanced_ae 21, theurgy 2) | 23 | `LegacyFluidStackCodec`, reads both forms |
+| `RandomSpreadStructurePlacement.CODEC` read as `Codec`; 1.21.1 has a `MapCodec`, so the JVM binds the parent's dispatch codec (createoreexcavation) | 13 | GETSTATIC of a `Codec` field that is a `MapCodec` now reads the map codec and calls `.codec()` |
+| **expected fixed** | **1,238** | |
+
+Left (83), each with its cause:
+- data names content that does not exist in the pack: thermal 23 (allthecompressed `*_block_Nx`, tconstruct items), supplementaries 9, FD/twilightdelight 7,
+  cataclysm 1, thermal tree_extractor 3 (BOP block), tconstruct 6 (fluid `allthemodium:molten_*`), stored_enchantments 4 (enchantment, item-5 lane);
+- forbidden_arcanus 11 (`fabric_value`/`forge_value` files lack the `type` key its own writer emits: fails on 1.20.1 too);
+- apotheosis salvaging 11: custom ingredient `apotheosis:affix_item`; the legacy parse error is swallowed in `MiscCompat.legacyTypedIngredient`
+  (probably a rarity registry load order), not fixed;
+- one-offs: immersiveengineering cloche 2 (null), gateways 1, modularrouters 1, mob_grinding_utils 1, pneumaticcraft 1 (empty key), 2 other single lines.
+
+Loot (for the record, not changed here): no `set_nbt` errors left. Left: `minecraft:alternative(s)` conditions in nethersdelight GLMs (renamed `any_of`
+in 1.20), `mmlib:add_loot_table` 2, paraglider GLM with only `forge:false` conditions 1, apotheosis entry types 3, minecolonies 18 (own parser),
+mythicbotany "Can't access registry enchantment" 1, missing enchantments.
+
+Open: `RecipeCompat.idForSerializer` gives `legacyconnector:unknown` when KubeJS parses outside the recipe manager (44,377 duplicate warnings, harmless
+but noisy); surface the swallowed legacy exception in `MiscCompat.legacyTypedIngredient`.
+
+## 8. 2026-12-15: dungeon mobs, coremod anchors, worldgen codecs, enum wrappers, registry context
+
+Evidence: the run-89 client log (whole ATM9 pack, translated 1.20.1 jars) and the run-41 / r7 logs of 2026-12-14. Nothing below was tested in a game
+client or server; unit tests and offline checks only.
+
+- **Dungeon mobs** (EvilCraft's dungeon feature): `DungeonHooks.getRandomDungeonMob` already reached NeoForge's `MonsterRoomHooks` through the
+  forge-call-rewrites row, which throws while the `neoforge:monster_room_mobs` list is empty. `DungeonMobs1201.randomMob` falls back to Forge
+  1.20.1's list (skeleton 100, zombie 200, spider 100, plus `addDungeonMob` weights); a mod generator never throws from it.
+- **Coremod patch with a lost anchor** (`entityalpha.js`, NPE in `insertBefore`): 1.21.1's `EntityModel.renderToBuffer` takes one int colour
+  where 1.20.1 took four floats, so the patch's anchor search finds nothing. The JS guard now skips such a patch (the real method untouched) with one
+  warning. Loss: the patch's effect (entity transparency) is not applied; a stack-shape adapter for the changed colour arguments would be needed.
+- **Codec fields that became MapCodec**: `getstatic X.CODEC:Codec` silently resolves to the superclass's dispatch codec when 1.21.1 made `X.CODEC`
+  a `MapCodec` (UniformInt -> IntProvider.CODEC, WeightedStateProvider -> BlockStateProvider.CODEC, HeightRangePlacement, RandomSpreadStructurePlacement).
+  The migration now reads the MapCodec and calls `codec()`. In run 89 this left out Aether's `quicksoil_shelf` (then four Aether biomes and the Aether
+  dimension) and Twilight Forest's lantern/firefly trees; 7 reads in 4 jars of the cache.
+- **Enum `create` through a mod's own wrapper** (Twilight Forest's grass colour modifiers): constants named only at the wrapper's callers are declared
+  now (`EnumExtensions1201` wrapper pass, `EnumBind.declared` namespaced lookup). In run 89 the undeclared modifiers failed five Twilight Forest biomes,
+  then its noise settings and dimension.
+- **Mod enchantment "no registry yet" inside a world** (a client recipe-sync handler, Tombstone's soulbound in run 41): a world-less registry access
+  (built-in registries only) remembered on the render thread outranked the client's registries. It is no longer remembered.
+- **Already gone in run 89** (no change): Chipped `ModRecipeTypes` fields (run 41 had the native 1.21.1 Chipped next to translated Sophisticated
+  Storage/Backpacks, a mixed set; run 89 runs Chipped translated and the fields link), `thermal:frost_melon_stem` unbound, `ars_elemental:natural_flashing_tree`,
+  `Missing registry: minecraft:enchantment` (Tinkers' ModifierManager).
+
+Still open, seen in run 89 (other lanes or later):
+- KubeJS "result can't be empty" for 1.20.1 recipe JSON (`{"item": ...}` results; KubeJS then falls back to vanilla): the recipe JSON lane.
+- Twilight Forest `biome_layer_stack` entries and the remaining TF/Aether entries if the two fixes above do not cover all of them: needs a pack run.
+- `Caps1201$1 cannot be cast to LivingEntity` (2,691 times; Shrink's size event through `Caps1201.attach` while an entity constructs).
+- Shrink event and Tombstone `TamableType.init` errors on world load; `moonlight:map_markers` registry not found.
+
+## 9. 2026-12-16: survey runs 28-33, one batch per launch
+
+Evidence: full survey runs of the updated ATM9 test pack (395 translated 1.20.1 jars, performance mods on, 12 blocks + 12 items per mod, armor stands),
+each log triaged offline and every fix found in it batched into one commit before the next launch. Nothing below was tested by playing in a game
+client; the runs are scripted shot surveys, and the fixes have unit tests.
+
+| run | ERROR groups | shots | end |
+|---|---|---|---|
+| 28 | 763 | | |
+| 29 | 168 | 198 | crash: Tinkers' enchantment level StackOverflowError |
+| 30 | 158 | 282 | crash: stand-in banner block entity state check |
+| 31 | 141 | 441 | crash: GregTech tool `IGTTool.getAllEnchantments` NoSuchMethodError |
+| 32 | 141 | 447 | crash: Botania armor model `renderToBuffer` StackOverflowError |
+| 33 | 139 | 534 | completed (status 0), no crash |
+
+Fixed (commits e50b6b1ea..3f055dbea; generic rules, no mod ids):
+- **Enchantments**: stored levels read straight from the stack's component (the 1.20.1 hook path looped); enchantment tags hand out holders whose
+  value is the legacy enchantment; enchantment instances made before a world exists resolve lazily; `minecraft:sweeping` names `sweeping_edge`;
+  `getAllEnchantments` / `getEnchantmentLevel` called through a mod interface that extends Forge's item extension reach the mod's own method
+  (NeoForge's `IItemExtension` has neither).
+- **Bridges**: a bridge generated in a mixin class calls the mixin's own old method (`INVOKESPECIAL`). A mod subclass of the game class whose super call
+  became the 1.21.1 form looped back into its own override before. A mod class's bridge stays virtual.
+- **Data generation pass**: a method that builds and returns the jar's own run-time object (an advancement builder's `build()`) is kept; it had become
+  `return null`, which left a mod's advancement triggers unregistered (9 advancements failed to parse, gone in run 31).
+- **Block entities**: a translated mod's block entity built with another block's state skips 1.21.1's `validateBlockState` (1.20.1 never checked).
+- **Jade**: a tool handler with no tools in this game answers nothing instead of failing the plugin's class init.
+- **Data-driven registries**: entries a mod registers through a DeferredRegister for a data-pack registry become generated data files.
+- **Mixins**: a single-`@At` injector (`@ModifyArg`, `@Redirect`, `@ModifyVariable`) gets the ordinal pin and repair the array form had.
+- **Functions**: an item argument's NBT (`give @p id{...}`) becomes item components.
+- **Networking**: Forge's login payload event classes exist (never posted), so subscribers of them link.
+- Earlier in the stretch: bundled library classes, geometry locations, wrapped vertex pipelines, data fixer type, script class names, loot registry
+  access, HUD overlays, recipe result keys, zero-use tiers, strict ingredients, JEI callbacks, tab maps, brewing, a damageable stack's tag.
+
+Link audit (`tools/dev/LinkAudit.java`; cache of run 32, translated at faf89062b; platform list with the pack's native Scala runtime first, since the
+pack's two Scala mods otherwise show 1008 false `scala/*` rows):
+
+| check | base (run-89 cache, edc4954fd) | now |
+|---|---|---|
+| A abstract methods | 1221 | 827 |
+| B missing members | 2497 | 2457 |
+| C lambda interfaces | 51 | 21 |
+| D mixin-package references | 15 | 25 |
+| E missing classes (informational) | 702 | 738 |
+| F class shape | 8 | 0 |
+
+The mod sets differ (407 jars then, 395 now; the pack was updated), so the counts compare sets, not only fixes. D's 10 new rows are mods' own code
+casting to their own (or a dependency's) mixin accessor interfaces (a dispenser minecart, two stove block entities); none failed in runs 31-32, but
+the survey probably does not reach those code paths. Most of B is still data generation code that never runs in game.
+
+Still open (seen in runs 31-32):
+- `moonlight:map_markers` data-pack registry missing when a command registers. The listener class is registered on the mod bus the same way as
+  `moonlight:soft_fluids`, which works; no contained failure is logged. The layer now logs every data-pack registry a legacy mod adds
+  (`LegacyConnector/Registries`); the next run shows whether the listener ran.
+- Apotheosis-style socketing recipe `assemble` IndexOutOfBounds in JEI; late enchantment info warnings (cosmetic).
+- A recycling recipe generator's duplicate key (the cached recipe list merges recipe-manager recipes with generated ones by id; check whether the
+  layer hands generated recipes out twice); a fuel query with no world (returns empty, same on 1.20.1 when no world is loaded).
+- A Jade 11 callback class (`JadeBeforeRenderCallback$ColorSetting`) and the wider Jade 11 -> 15 gap; a sprite loader mixin needing a cross-class
+  retarget; item display context names built in a helper (enum extender).
+- Judged not layer gaps: survey `/setblock` / `/fill` before a block entity exists, a native shader mod targeting a newer signature of another mod,
+  multipart blockstates naming a property the block does not have (in every run).
+

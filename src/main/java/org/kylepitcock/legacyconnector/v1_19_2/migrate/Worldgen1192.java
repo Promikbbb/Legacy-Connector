@@ -49,7 +49,8 @@ public final class Worldgen1192 {
 
     /** {@code FeatureUtils.register(name, feature)}: a feature without configuration. */
     public static Holder<ConfiguredFeature<?, ?>> registerConfigured(String name, Feature<net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration> feature) {
-        return WorldgenData1192.configured(name, new ConfiguredFeature<>(feature, net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration.INSTANCE));
+        return codeRegistered(net.minecraft.core.registries.Registries.CONFIGURED_FEATURE, name,
+                new ConfiguredFeature<>(feature, net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration.INSTANCE));
     }
 
     // ---- biome generation settings (1.19.3: the builder resolves keys through lookups; the plain builder takes holders) ---------------
@@ -181,17 +182,29 @@ public final class Worldgen1192 {
      * code keeps a holder of the same object.
      */
     public static <FC extends FeatureConfiguration, F extends Feature<FC>> Holder<ConfiguredFeature<?, ?>> registerConfigured(String name, F feature, FC config) {
-        return WorldgenData1192.configured(name, new ConfiguredFeature<>(feature, config));
+        return codeRegistered(net.minecraft.core.registries.Registries.CONFIGURED_FEATURE, name, new ConfiguredFeature<>(feature, config));
+    }
+
+    /**
+     * 1.19.2's {@code FeatureUtils.register}/{@code PlacementUtils.register} called {@code BuiltinRegistries.register}: the holder is a reference of the
+     * built-in registry's stand-in, bound to the object ({@link BuiltinRegistries1192#register}, which also writes the data pack file). Data written
+     * from such holders (a biome's feature list) names them by id, as 1.19.2's data did; a direct holder there, beside the references to vanilla's
+     * features, made a list 1.21.1 refuses ("Mixed type list") and the biome was left out.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <T> Holder<T> codeRegistered(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<T>> registry, String name, T value) {
+        return BuiltinRegistries1192.register((net.minecraft.core.Registry<T>) BuiltinRegistries1192.standIn(registry),
+                net.minecraft.resources.ResourceKey.create(registry, WorldgenData1192.id(name)), value);
     }
 
     /** {@code PlacementUtils.register(name, feature, modifiers...)}: the placed feature, likewise a data pack file under {@code name}. */
     public static Holder<PlacedFeature> registerPlaced(String name, Holder<ConfiguredFeature<?, ?>> feature, PlacementModifier[] modifiers) {
-        return WorldgenData1192.placed(name, new PlacedFeature(feature, List.of(modifiers)));
+        return codeRegistered(net.minecraft.core.registries.Registries.PLACED_FEATURE, name, new PlacedFeature(feature, List.of(modifiers)));
     }
 
     /** {@code PlacementUtils.register(name, feature, modifierList)}. */
     public static Holder<PlacedFeature> registerPlaced(String name, Holder<ConfiguredFeature<?, ?>> feature, List<PlacementModifier> modifiers) {
-        return WorldgenData1192.placed(name, new PlacedFeature(feature, List.copyOf(modifiers)));
+        return codeRegistered(net.minecraft.core.registries.Registries.PLACED_FEATURE, name, new PlacedFeature(feature, List.copyOf(modifiers)));
     }
 
     // ---- ore targets (1.19.2 static fields of OreFeatures; 1.19.3 made them locals of the data bootstrap) ------------------------------

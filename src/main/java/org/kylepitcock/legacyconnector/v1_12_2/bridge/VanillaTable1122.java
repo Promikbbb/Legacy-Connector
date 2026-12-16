@@ -104,6 +104,11 @@ public final class VanillaTable1122 {
             }
         }
 
+        /** The metadata 1.12.2 saved this metadata's state back as: a metadata it never wrote (a torch's 0) answers another one. */
+        public int canonical(int meta) {
+            return canon[meta & 15];
+        }
+
         /** A block- or item-wide value, or null. */
         public String get(String key) {
             return all.get(key);

@@ -18,4 +18,14 @@ class ModLoaderStates1201Test {
         ModLoader.completed("CONSTRUCT");
         assertTrue(loader.hasCompletedState("CONFIG_LOAD"), "a state never goes back");
     }
+
+    @Test
+    void registriesLoadedCompletesTheStatesBeforeConfigLoading() {
+        // NeoForge's COMMON config load (Moonlight's check) comes after its registry initialization, before any lifecycle event
+        assertTrue(ModLoader.completedState("LOAD_REGISTRIES", 0, true));
+        assertTrue(ModLoader.completedState("CONSTRUCT", 0, true));
+        assertFalse(ModLoader.completedState("CONFIG_LOAD", 0, true));
+        assertFalse(ModLoader.completedState("LOAD_REGISTRIES", 0, false));
+        assertTrue(ModLoader.completedState("COMMON_SETUP", ModLoader.STATES.indexOf("COMMON_SETUP") + 1, true));
+    }
 }

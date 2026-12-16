@@ -44,3 +44,5 @@ org/kylepitcock/legacyconnector/v1_18_2/world/structure/StructureSpawnListGather
 org/kylepitcock/legacyconnector/v1_18_2/migrate/FilteredText1182	java/lang/Object
 org/kylepitcock/legacyconnector/v1_18_2/client/EffectRenderer1182	java/lang/Object
 org/kylepitcock/legacyconnector/v1_18_2/migrate/TagBuilder1182	java/util/ArrayList
+org/kylepitcock/legacyconnector/v1_18_2/world/structure/LegacyStructurePlacement1182	net/minecraft/world/level/levelgen/structure/placement/StructurePlacement
+org/kylepitcock/legacyconnector/v1_18_2/migrate/LegacyTagEntry1182	net/minecraft/tags/TagEntry

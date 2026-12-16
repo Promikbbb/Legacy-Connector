@@ -229,6 +229,9 @@ the sub-test directory, and `-PcoremodReport` to list the places without equival
   `tools/dev/perfmods_filter.py`, which skips (with a printed line) every jar whose mandatory dependency (`neoforge.mods.toml`, `type="required"`)
   no jar of the set or the game's mods folder provides; Veil, which the jar's toml only lists as optional although its mixins need it, is
   listed in `EXTRA_REQUIRES`. Nothing is deleted from `run-perfmods/`. Unit tests: `python -m unittest test_perfmods_filter` in `tools/dev`.
+- `quick-shots.sh` turns on ModernFix's dynamic resources (`mixin.perf.dynamic_resources=true`: models load when first needed, which cuts the
+  longest part of a large pack's start) in the test folder's `config/modernfix-mixins.properties` whenever ModernFix is among the performance mods.
+  `DYNRES=0` leaves the option alone, for example to tell a missing model caused by on-demand loading from one the layer caused.
 
 ## Quiet merge gate
 

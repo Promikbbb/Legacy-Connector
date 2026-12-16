@@ -6,3 +6,5 @@
 net/minecraftforge/registries/DataSerializerEntry	net/minecraft/network/syncher/EntityDataSerializer	hand
 # Forge 43 still carried RenderLevelLastEvent (replaced by RenderLevelStageEvent); reuse the 1.18.2 stand-in posted by Client1182
 net/minecraftforge/client/event/RenderLevelLastEvent	org/kylepitcock/legacyconnector/v1_18_2/client/RenderLevelLast1182	hand
+# Forge 43 still posted TextureStitchEvent.Pre (atlases read atlases/*.json sources since 1.19.3): the 1.18.2 stand-in, posted by Client1182, whose added sprites become single sources
+net/minecraftforge/client/event/TextureStitchEvent$Pre	org/kylepitcock/legacyconnector/v1_18_2/client/TextureStitchPre1182	hand

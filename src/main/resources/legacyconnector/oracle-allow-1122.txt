@@ -16,3 +16,11 @@
 # Oracle limit: the copied leaves item asks its block for getWoodType(int); the copy's override returns the copy's own BlockPlanks.EnumType,
 # so it does not override the shim's BlockLeaves.getWoodType and the loader's stand-in for the abstract method answers null.
 ^item minecraft:leaves2? getUnlocalizedName#\d+: 1\.12\.2=THROWS NullPointerException
+#
+# Vanilla bug kept fixed: 1.12.2's rail withRotation(CLOCKWISE_180) falls through into the COUNTERCLOCKWISE_90 case for a straight rail, so
+# a half-turned structure piece laid its north-south rails east-west (fixed in 1.13). The shim turns the modern rail, which keeps the axis.
+^block minecraft:(rail|golden_rail|detector_rail|activator_rail) withRotation/clockwise_180#(0|1|8|9): 1\.12\.2=\d+ shim=\d+$
+#
+# Oracle limit: isSideSolid is Forge's. Its cases for stairs, slabs, farmland and snow layers are missing on the oracle side, which answers
+# with the shim base class's normal-cube default; the shim gives Forge's answer (BlockFaces1122.forgeSide).
+^block minecraft:(\w+_stairs|stone_slab2?|wooden_slab|purpur_slab|farmland|snow_layer) isSideSolid#\d+/\w+: 1\.12\.2=false shim=true$

@@ -45,10 +45,58 @@ public final class ReflectiveAdapters1201 {
                     && params[0] == net.minecraft.resources.ResourceKey.class && params[1] == Class.class && params[2] == String.class)
                 return ReflectiveAdapters1201.class.getMethod("gameDataMakeRegistry", Object.class, net.minecraft.resources.ResourceKey.class, Class.class,
                         String.class);
+            // 1.20.1's static JSON helpers of ShapedRecipe (keyFromJson, patternFromJson, shrink, dissolvePattern, itemFromJson, itemStackFromJson), looked
+            // up by reflection by mods that parse a shaped pattern of their own; a direct call reaches the same stand-ins through mc-calls.tsv
+            if (owner == net.minecraft.world.item.crafting.ShapedRecipe.class) {
+                Method shaped = shapedStatic(name, params);
+                if (shaped != null) return shaped;
+            }
         } catch (NoSuchMethodException e) {
             throw new IllegalStateException(e);
         }
         return null;
+    }
+
+    private static Method shapedStatic(String name, Class<?>[] params) throws NoSuchMethodException {
+        String key = name + java.util.Arrays.toString(params);
+        return switch (key) {
+            case "keyFromJson[class com.google.gson.JsonObject]" -> ReflectiveAdapters1201.class.getMethod("shapedKeyFromJson", Object.class, com.google.gson.JsonObject.class);
+            case "patternFromJson[class com.google.gson.JsonArray]" -> ReflectiveAdapters1201.class.getMethod("shapedPatternFromJson", Object.class, com.google.gson.JsonArray.class);
+            case "shrink[class [Ljava.lang.String;]" -> ReflectiveAdapters1201.class.getMethod("shapedShrink", Object.class, String[].class);
+            case "dissolvePattern[class [Ljava.lang.String;, interface java.util.Map, int, int]" ->
+                    ReflectiveAdapters1201.class.getMethod("shapedDissolvePattern", Object.class, String[].class, java.util.Map.class, int.class, int.class);
+            case "itemFromJson[class com.google.gson.JsonObject]" -> ReflectiveAdapters1201.class.getMethod("shapedItemFromJson", Object.class, com.google.gson.JsonObject.class);
+            case "itemStackFromJson[class com.google.gson.JsonObject]" ->
+                    ReflectiveAdapters1201.class.getMethod("shapedItemStackFromJson", Object.class, com.google.gson.JsonObject.class);
+            default -> null;
+        };
+    }
+
+    // ShapedRecipe statics: the first argument is the null receiver of the static call
+
+    public static java.util.Map<String, net.minecraft.world.item.crafting.Ingredient> shapedKeyFromJson(Object none, com.google.gson.JsonObject json) {
+        return RecipeSerializerCompat.keyFromJson(json);
+    }
+
+    public static String[] shapedPatternFromJson(Object none, com.google.gson.JsonArray array) {
+        return RecipeSerializerCompat.patternFromJson(array);
+    }
+
+    public static String[] shapedShrink(Object none, String[] pattern) {
+        return RecipeSerializerCompat.shrink(pattern);
+    }
+
+    public static net.minecraft.core.NonNullList<net.minecraft.world.item.crafting.Ingredient> shapedDissolvePattern(Object none, String[] pattern,
+            java.util.Map<String, net.minecraft.world.item.crafting.Ingredient> keys, int width, int height) {
+        return RecipeSerializerCompat.dissolvePattern(pattern, keys, width, height);
+    }
+
+    public static net.minecraft.world.item.Item shapedItemFromJson(Object none, com.google.gson.JsonObject json) {
+        return RecipeSerializerCompat.itemFromJson(json);
+    }
+
+    public static net.minecraft.world.item.ItemStack shapedItemStackFromJson(Object none, com.google.gson.JsonObject json) {
+        return legacyconnector.v1_20_1.ForgeApi1201.itemStackFromJson(json);
     }
 
     /**

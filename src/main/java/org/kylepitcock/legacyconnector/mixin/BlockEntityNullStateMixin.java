@@ -16,7 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * The block entity's own {@code isValidBlockState} override, which 1.21.1 asks here, is not asked either for such a block.
  *
- * <p>A translated mod's own block entity class constructed with an air state (a placeholder instance in a static field) is not checked either.
+ * <p>A translated mod's own block entity class constructed with an air state (a placeholder instance in a static field) or with a state of a block outside
+ * the type (a stand-in an item renderer draws) is not checked either.
  *
  * <p>1.20.1 block entity constructors took a null state without checking it (mods probe a block entity type with {@code type.create(pos, null)} to learn
  * its class or default values); 1.21.1 validates the state in the constructor and throws a NullPointerException. A null state has nothing to validate.
@@ -38,7 +39,12 @@ public abstract class BlockEntityNullStateMixin {
             return;
         }
         var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if (!org.kylepitcock.legacyconnector.api.internal.InPlaceMods.isInPlace(id)) return;
+        if (!org.kylepitcock.legacyconnector.api.internal.InPlaceMods.isInPlace(id)) {
+            // a 1.20.1 mod's own block entity class built with another mod's or vanilla's state (an item renderer's stand-in: a banner block entity of
+            // the mod made with minecraft:white_banner to draw an item): 1.20.1 did not check; the stand-in is not made a block of the type
+            if (org.kylepitcock.legacyconnector.v1_20_1.LoadGuard1201.translatedModOf(self.getClass()) != null && !self.getType().isValid(state)) ci.cancel();
+            return;
+        }
         // a block of a 1.20.1 mod: no check in the constructor, as on 1.20.1 (also not the mod's own isValidBlockState override, which 1.20.1
         // never called there: a wrong one, e.g. naming another type, threw on every placement)
         if (!self.getType().isValid(state)) {

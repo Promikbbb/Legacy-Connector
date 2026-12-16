@@ -97,12 +97,22 @@ public final class CommandBridge1710 {
      */
     private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggest(CommandContext<CommandSourceStack> ctx,
             com.mojang.brigadier.suggestion.SuggestionsBuilder builder, ICommand command) {
+        return suggestions(builder, command, () -> sender(ctx.getSource()));
+    }
+
+    /**
+     * The suggestions of a legacy command for the text typed after its name, from its own {@code addTabCompletionOptions} (or its usage
+     * lines), asked as {@code sender}. Shared by the server commands and the client-only ones ({@code ClientCommandHandler}).
+     */
+    public static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestions(
+            com.mojang.brigadier.suggestion.SuggestionsBuilder builder, ICommand command, java.util.function.Supplier<ICommandSender> senderOf) {
         String remaining = builder.getRemaining();
         String[] args = remaining.split(" ", -1);
         var sub = builder.createOffset(builder.getStart() + remaining.lastIndexOf(' ') + 1);
         String last = args[args.length - 1].toLowerCase(java.util.Locale.ROOT);
         try {
-            ICommandSender sender = sender(ctx.getSource());
+            ICommandSender sender = senderOf.get();
+            if (sender == null) return sub.buildFuture();
             var lock = org.kylepitcock.legacyconnector.core.LegacyModLocks.of(command);
             List<?> completions;
             lock.lock();

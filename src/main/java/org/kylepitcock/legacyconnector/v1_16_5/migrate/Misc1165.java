@@ -422,6 +422,17 @@ public final class Misc1165 {
         return net.minecraft.util.valueproviders.UniformInt.of(value, value);
     }
 
+    /**
+     * 1.16's {@code UniformInt.codec(minBase, maxBase, maxSpread)}: a range whose base and spread are bounded. 1.17's int providers replaced it;
+     * the data conversion writes 1.16's {@code {base, spread}} as a uniform provider (or a constant), read here within those bounds.
+     */
+    public static com.mojang.serialization.Codec<net.minecraft.util.valueproviders.UniformInt> uniformIntCodec(int minBase, int maxBase, int maxSpread) {
+        return net.minecraft.util.valueproviders.IntProvider.codec(minBase, maxBase + maxSpread).xmap(
+                p -> p instanceof net.minecraft.util.valueproviders.UniformInt u ? u
+                        : net.minecraft.util.valueproviders.UniformInt.of(p.getMinValue(), p.getMaxValue()),
+                u -> u);
+    }
+
     /** Forge 36 {@code IForgeBlock.getBlock()} / {@code IForgeItemStack.getStack()} and the like: the object itself. */
     public static Object self(Object o) {
         return o;

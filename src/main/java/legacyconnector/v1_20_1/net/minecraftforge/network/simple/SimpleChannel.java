@@ -292,15 +292,18 @@ public class SimpleChannel {
         if (h == null) throw new IllegalStateException("Unknown message index " + index + " on channel " + name);
         // Forge decoded on the network thread with the buffer retained and released it after the handler: a decoder may keep the buffer and retain() it
         // later (SpectreLib's config sync does). NeoForge releases the buffer when this decode returns, so it is held until the handler is done.
-        boolean held = PacketBufferLifetime.hold(buf);
+        FriendlyByteBuf view = PacketBufferLifetime.payloadView(buf);
+        boolean held = PacketBufferLifetime.hold(view);
         Payload payload;
         try {
-            payload = new Payload(h, h.decode(buf));
+            payload = new Payload(h, h.decode(view));
         } catch (RuntimeException | Error e) {
-            PacketBufferLifetime.release(buf, held);
+            PacketBufferLifetime.release(view, held);
             throw e;
         }
-        payload.heldBuffer = held ? buf : null;
+        PacketBufferLifetime.reportLeftover(view, String.valueOf(name), payload.message);
+        logFlightTrace("decoded", payload.message, "inbound");
+        payload.heldBuffer = held ? view : null;
         return payload;
     }
 
@@ -334,7 +337,19 @@ public class SimpleChannel {
 
     private void logFlightTrace(String stage, Object message, String direction) {
         legacyconnector.v1_20_1.compat.PalladiumFlightDebugCompat.traceNetwork(stage, name, message, direction);
+        if (!NET_TRACE.isEmpty() && message != null && (NET_TRACE.contains("*") || NET_TRACE.contains(name.getNamespace()))) {
+            org.slf4j.LoggerFactory.getLogger("LegacyConnector/NetTrace").info("{} {} {} {} thread={}", stage, name, direction, message.getClass().getName(),
+                    Thread.currentThread().getName());
+        }
     }
+
+    public static boolean netTraceOn() {
+        return !NET_TRACE.isEmpty();
+    }
+
+    /** {@code -Dlegacyconnector.netTrace=ns1,ns2} (or {@code *}): logs each send, receipt and handling of these channels' messages with the thread. */
+    static final java.util.Set<String> NET_TRACE = java.util.Set.of(java.util.Objects.requireNonNullElse(org.kylepitcock.legacyconnector.core.flags.Flags.NET_TRACE.get(), "").split(",")).stream()
+            .filter(x -> !x.isBlank()).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     // ---- Forge's API --------------------------------------------------------------------------------------------------------
 

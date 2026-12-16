@@ -76,6 +76,8 @@ com/mojang/blaze3d/platform/GlStateManager	_glMultiTexCoord2f	(IFF)V	org/kylepit
 com/mojang/blaze3d/platform/Lighting	turnOff	()V	org/kylepitcock/legacyconnector/v1_16_5/migrate/Render1165	none	-
 com/mojang/blaze3d/platform/Lighting	turnBackOn	()V	org/kylepitcock/legacyconnector/v1_16_5/migrate/Render1165	turnBackOn	-
 org/kylepitcock/legacyconnector/v1_20_1/migrate/CompatBufferBuilder	begin	(ILcom/mojang/blaze3d/vertex/VertexFormat;)V	org/kylepitcock/legacyconnector/v1_16_5/migrate/Render1165	begin	-
+com/mojang/blaze3d/vertex/VertexBuffer	<init>	(Lcom/mojang/blaze3d/vertex/VertexFormat;)V	org/kylepitcock/legacyconnector/v1_16_5/migrate/Render1165	newVertexBuffer	-
+com/mojang/blaze3d/pipeline/RenderTarget	<init>	(IIZZ)V	org/kylepitcock/legacyconnector/v1_16_5/migrate/Render1165	newRenderTarget	-
 
 # harvest tools and levels (Forge 37 removed ToolType for mining tags): Harvest1165 records them, writes the tags and the items' Tool component;
 # a super call answers Forge 36's default (base*), any other call reaches a legacy class's own override first
@@ -281,6 +283,7 @@ net/minecraft/world/level/chunk/LevelChunk	markUnsaved	()V	=args:setUnsaved	true
 net/minecraft/world/level/chunk/ChunkAccess	markUnsaved	()V	=args:setUnsaved	true	(Z)V
 net/minecraft/world/level/Level	getEntities	(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;	=	getEntities	(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;
 net/minecraft/util/valueproviders/UniformInt	fixed	(I)Lnet/minecraft/util/valueproviders/UniformInt;	org/kylepitcock/legacyconnector/v1_16_5/migrate/Misc1165	fixed	(I)Lnet/minecraft/util/valueproviders/UniformInt;
+net/minecraft/util/valueproviders/UniformInt	codec	(III)Lcom/mojang/serialization/Codec;	org/kylepitcock/legacyconnector/v1_16_5/migrate/Misc1165	uniformIntCodec	(III)Lcom/mojang/serialization/Codec;
 net/minecraft/world/entity/ai/targeting/TargetingConditions	<init>	()V	org/kylepitcock/legacyconnector/v1_16_5/migrate/Misc1165	targeting	()Lnet/minecraft/world/entity/ai/targeting/TargetingConditions;
 net/minecraft/server/MinecraftServer	registryAccess	()Lnet/minecraft/core/RegistryAccess;	=	registryAccess	()Lnet/minecraft/core/RegistryAccess$Frozen;
 net/minecraft/server/level/ServerLevel	getEntities	()Ljava/util/stream/Stream;	org/kylepitcock/legacyconnector/v1_16_5/migrate/Misc1165	entities	(Lnet/minecraft/server/level/ServerLevel;)Ljava/util/stream/Stream;

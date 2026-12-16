@@ -19,6 +19,47 @@ public final class ClientCompat {
         registerItemColor(event.getItemColors(), handler, items);
     }
 
+    private static volatile java.lang.reflect.Field blockColorsField;
+    private static volatile java.lang.reflect.Field itemColorsField;
+
+    /**
+     * {@code BlockColors.blockColors} as Forge 1.20.1 had it: keyed by the block's delegate ({@code Holder.Reference<Block>}); 1.21.1 keys it by the block.
+     * A mod that reads it (through an accessor mixin) to wrap vanilla's grass colours looked up the delegate and got null, and its handler threw while
+     * chunks were meshed.
+     */
+    @SuppressWarnings("unchecked")
+    public static java.util.Map<Object, net.minecraft.client.color.block.BlockColor> blockColorsByHolder(net.minecraft.client.color.block.BlockColors colors) {
+        try {
+            java.lang.reflect.Field f = blockColorsField;
+            if (f == null) {
+                f = net.minecraft.client.color.block.BlockColors.class.getDeclaredField("blockColors");
+                f.setAccessible(true);
+                blockColorsField = f;
+            }
+            return new HolderKeyedMap<>((java.util.Map<net.minecraft.world.level.block.Block, net.minecraft.client.color.block.BlockColor>) f.get(colors),
+                    net.minecraft.world.level.block.Block::builtInRegistryHolder);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("BlockColors.blockColors", e);
+        }
+    }
+
+    /** {@code ItemColors.itemColors} as Forge 1.20.1 had it, keyed by the item's delegate (see {@link #blockColorsByHolder}). */
+    @SuppressWarnings("unchecked")
+    public static java.util.Map<Object, net.minecraft.client.color.item.ItemColor> itemColorsByHolder(net.minecraft.client.color.item.ItemColors colors) {
+        try {
+            java.lang.reflect.Field f = itemColorsField;
+            if (f == null) {
+                f = net.minecraft.client.color.item.ItemColors.class.getDeclaredField("itemColors");
+                f.setAccessible(true);
+                itemColorsField = f;
+            }
+            return new HolderKeyedMap<>((java.util.Map<net.minecraft.world.item.Item, net.minecraft.client.color.item.ItemColor>) f.get(colors),
+                    net.minecraft.world.item.Item::builtInRegistryHolder);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("ItemColors.itemColors", e);
+        }
+    }
+
     /** {@code Minecraft.getFrameTime()}: the partial tick of this frame. */
     public static float getFrameTime(Minecraft mc) {
         return mc.getTimer().getGameTimeDeltaPartialTick(false);

@@ -98,4 +98,15 @@ class QuarantineTest {
         assertTrue(Quarantine.read(dir, BUILD).isEmpty());
         assertFalse(Files.exists(quarantine(dir)), "a file left with nothing is deleted");
     }
+
+    @Test
+    void disabledByDefaultAndOptInThroughConfig(@TempDir Path dir) throws Exception {
+        Path mods = Files.createDirectories(dir.resolve("mods"));
+        assertFalse(Quarantine.enabled(mods), "auto-quarantine must default to off");
+        Path config = Files.createDirectories(dir.resolve("config")).resolve("legacyconnector.properties");
+        Files.writeString(config, "quarantine.enabled = true\n");
+        assertTrue(Quarantine.enabled(mods));
+        Files.writeString(config, "quarantine.enabled = false\n");
+        assertFalse(Quarantine.enabled(mods));
+    }
 }

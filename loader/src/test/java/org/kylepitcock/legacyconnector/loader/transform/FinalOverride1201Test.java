@@ -48,6 +48,19 @@ class FinalOverride1201Test implements Opcodes {
         assertEquals(Set.of("protected-f net.neoforged.neoforge.resource.ContextAwareReloadListener getContext" + CONTEXT), lines);
     }
 
+    /**
+     * A class that is final in 1.21.1 (the record {@code MapDecoration}) is opened for a mod class that extends it, but its record methods stay final: a
+     * 1.20.1 decoration subclass that overrides {@code equals}/{@code hashCode} (Twilight Forest's map decorations) needs those opened too.
+     */
+    @Test
+    void overridesOfARecordsFinalMethodsOpenThem() {
+        String deco = "net/minecraft/world/level/saveddata/maps/MapDecoration";
+        ClassNode c = cls("mod/MapIcon", deco, "equals", "(Ljava/lang/Object;)Z");
+        c.methods.add(new MethodNode(ACC_PUBLIC, "hashCode", "()I", null, null));
+        assertEquals(Set.of("public-f net.minecraft.world.level.saveddata.maps.MapDecoration equals(Ljava/lang/Object;)Z",
+                "public-f net.minecraft.world.level.saveddata.maps.MapDecoration hashCode()I"), opened(c));
+    }
+
     @Test
     void ordinaryOverridesAndOwnMethodsOpenNothing() {
         assertTrue(opened(cls("mod/Plain", "net/minecraft/world/entity/LivingEntity", "tick", "()V")).isEmpty());

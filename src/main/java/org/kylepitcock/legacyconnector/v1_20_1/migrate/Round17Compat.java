@@ -101,9 +101,92 @@ public final class Round17Compat {
         return stack;
     }
 
-    /** {@code Item.getEnchantmentLevel(stack, enchantment)} (the Forge item hook): the stack's level of it. */
+    /**
+     * {@code Item.getEnchantmentLevel(stack, enchantment)} (the Forge item hook, called as {@code super} from an override): Forge's default, the level
+     * the stack's own enchantments hold. The gameplay level ({@code stack.getEnchantmentLevel}) asks the item's hook, which a mod overriding this
+     * method answers through its bridge (mc-bridges), so this must not ask it again (an override calling super looped).
+     */
     public static int itemEnchantmentLevel(Item item, ItemStack stack, LegacyEnchantment enchantment) {
-        return HolderCompat.stackEnchantmentLevel(stack, enchantment);
+        Holder<net.minecraft.world.item.enchantment.Enchantment> holder = HolderCompat.holderOrNullOf(enchantment);
+        return holder == null ? 0 : net.minecraft.world.item.enchantment.EnchantmentHelper.getTagEnchantmentLevel(holder, stack);
+    }
+
+    /** {@code Item.getAllEnchantments(stack)} (the Forge item hook, called as {@code super}): Forge's default, the stack's own enchantments. */
+    public static java.util.Map<LegacyEnchantment, Integer> itemAllEnchantments(Item item, ItemStack stack) {
+        java.util.Map<LegacyEnchantment, Integer> out = new java.util.LinkedHashMap<>();
+        for (var e : stack.getTagEnchantments().entrySet()) out.put(LegacyEnchantments.legacy(e.getKey()), e.getIntValue());
+        return out;
+    }
+
+    /**
+     * {@code getAllEnchantments(stack)} called through a mod interface that extends Forge's {@code IForgeItem} (1.20.1 resolved it to IForgeItem's
+     * default; NeoForge's {@code IItemExtension} has no such method, so the call failed with NoSuchMethodError): the receiver's own 1.20.1-signature
+     * method when its class has one (the mod's override), otherwise Forge's default.
+     */
+    @SuppressWarnings("unchecked")
+    public static java.util.Map<LegacyEnchantment, Integer> extensionAllEnchantments(Object receiver, ItemStack stack) {
+        java.lang.reflect.Method own = receiver == null ? null : ALL_ENCHANTMENTS.get(receiver.getClass());
+        if (own != null) {
+            try {
+                return (java.util.Map<LegacyEnchantment, Integer>) own.invoke(receiver, stack);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw sneaky(e.getCause());
+            } catch (IllegalAccessException e) {
+                // not reachable: fall back to Forge's default below
+            }
+        }
+        return itemAllEnchantments(receiver instanceof Item i ? i : null, stack);
+    }
+
+    /** {@code getEnchantmentLevel(stack, enchantment)} through a mod interface: as {@link #extensionAllEnchantments}. */
+    public static int extensionEnchantmentLevel(Object receiver, ItemStack stack, LegacyEnchantment enchantment) {
+        java.lang.reflect.Method own = receiver == null ? null : ENCHANTMENT_LEVEL.get(receiver.getClass());
+        if (own != null) {
+            try {
+                return (Integer) own.invoke(receiver, stack, enchantment);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw sneaky(e.getCause());
+            } catch (IllegalAccessException e) {
+                // fall back below
+            }
+        }
+        return itemEnchantmentLevel(receiver instanceof Item i ? i : null, stack, enchantment);
+    }
+
+    private static final ClassValue<java.lang.reflect.Method> ALL_ENCHANTMENTS = ownMethod("getAllEnchantments", java.util.Map.class, ItemStack.class);
+    private static final ClassValue<java.lang.reflect.Method> ENCHANTMENT_LEVEL = ownMethod("getEnchantmentLevel", int.class, ItemStack.class, LegacyEnchantment.class);
+
+    /** The public method {@code name(params)} returning {@code ret} that a class has (a mod's 1.20.1-signature override), or null. */
+    static ClassValue<java.lang.reflect.Method> ownMethod(String name, Class<?> ret, Class<?>... params) {
+        return new ClassValue<>() {
+            @Override
+            protected java.lang.reflect.Method computeValue(Class<?> type) {
+                try {
+                    java.lang.reflect.Method m = type.getMethod(name, params);
+                    if (m.getReturnType() != ret) return null;
+                    m.setAccessible(true);
+                    return m;
+                } catch (NoSuchMethodException | RuntimeException e) {
+                    return null;
+                }
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> RuntimeException sneaky(Throwable t) throws T {
+        throw (T) t;
+    }
+
+    /** The result of a mod's {@code getAllEnchantments(stack)} override as NeoForge's hook returns it (bridge result adapter). */
+    public static net.minecraft.world.item.enchantment.ItemEnchantments itemEnchantmentsOf(java.util.Map<LegacyEnchantment, Integer> map) {
+        if (map == null || map.isEmpty()) return net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY;
+        var out = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        map.forEach((e, level) -> {
+            Holder<net.minecraft.world.item.enchantment.Enchantment> h = HolderCompat.holderOrNullOf(e);
+            if (h != null && level != null && level > 0) out.set(h, level);
+        });
+        return out.toImmutable();
     }
 
     /** {@code ItemStack.appendEnchantmentNames(lines, enchantmentTags)}: the name and level of each {id, lvl} entry. */

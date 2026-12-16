@@ -18,4 +18,12 @@ public interface ITag<V> extends Iterable<V> {
     boolean contains(V value);
 
     Optional<V> getRandomElement(RandomSource random);
+
+    /**
+     * Whether the tag's contents are known (Forge: bound once the registry's loaded tags named it; an unknown tag name stays unbound). An
+     * implementation that knows nothing else answers whether it holds a value.
+     */
+    default boolean isBound() {
+        return !isEmpty();
+    }
 }

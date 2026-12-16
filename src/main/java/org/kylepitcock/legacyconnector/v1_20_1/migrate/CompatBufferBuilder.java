@@ -21,8 +21,12 @@ import org.joml.Vector3f;
  * from {@code Tesselator.begin} until it is built), so the loader renames the class in mod code to this one, which creates the real builder in
  * {@link #begin} and forwards every vertex call. {@code Tesselator.getBuilder()} and {@code Tesselator.end()} are redirected to {@link #of} and
  * {@link #end(Tesselator)}; {@code BufferBuilder.RenderedBuffer} became {@link MeshData}, so {@code BufferUploader.drawWithShader(builder.end())} links as it is.
+ * <p>
+ * Mods subclass it as they subclassed 1.20.1's builder (a builder that scales every vertex's alpha, a wrapper that offsets positions): the 1.21.1 vertex
+ * calls ({@code addVertex}, {@code setColor}, the block renderer's packed {@code addVertex}) go through the 1.20.1 methods ({@code vertex}, {@code color},
+ * the full {@code vertex(x, y, z, r, g, b, a, ...)}), so such an override sees every vertex, as it did when 1.20.1's model renderer called those methods.
  */
-public final class CompatBufferBuilder implements VertexConsumer {
+public class CompatBufferBuilder implements VertexConsumer {
     private static final Map<Tesselator, CompatBufferBuilder> OF_TESSELATOR = new WeakHashMap<>();
 
     private final Tesselator tesselator;
@@ -316,8 +320,24 @@ public final class CompatBufferBuilder implements VertexConsumer {
 
     /** {@code vertex(x, y, z, r, g, b, a, u, v, overlay, light, nx, ny, nz)}: one full vertex (and the 1.20.1 {@code endVertex}, which 1.21.1 does not need). */
     public void vertex(float x, float y, float z, float r, float g, float b, float a, float u, float v, int overlay, int light, float nx, float ny, float nz) {
-        addVertex(x, y, z);
+        vertexCount++;
+        b().addVertex(x, y, z);
         b().setColor(r, g, b, a).setUv(u, v).setOverlay(overlay).setLight(light).setNormal(nx, ny, nz);
+    }
+
+    /**
+     * The packed full vertex of 1.21.1 (what {@code putBulkData} writes for every quad corner). 1.20.1's {@code putBulkData} wrote it through the full
+     * {@code vertex(...)} above, so a subclass that overrides that method gets it here too; this class itself writes it straight away.
+     */
+    @Override
+    public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float nx, float ny, float nz) {
+        if (getClass() == CompatBufferBuilder.class) {
+            vertexCount++;
+            b().addVertex(x, y, z, color, u, v, overlay, light, nx, ny, nz);
+            return;
+        }
+        vertex(x, y, z, (color >> 16 & 0xFF) / 255.0F, (color >> 8 & 0xFF) / 255.0F, (color & 0xFF) / 255.0F, (color >>> 24) / 255.0F, u, v, overlay, light,
+                nx, ny, nz);
     }
 
     public void discard() {
@@ -333,54 +353,52 @@ public final class CompatBufferBuilder implements VertexConsumer {
     // ---- 1.21.1 VertexConsumer ------------------------------------------------------------------------------------------------
     // Every vertex call answers this builder, as 1.20.1's did: a chain such as builder.vertex(..).endVertex() must end on this object, whose endVertex
     // writes the default colour (the 1.21.1 builder's would not), and every vertex counts for isCurrentBatchEmpty.
+    // The 1.21.1 calls end in the 1.20.1 methods below, which write: a subclass's override of a 1.20.1 method applies to both.
     @Override
     public VertexConsumer addVertex(float x, float y, float z) {
-        vertexCount++;
-        b().addVertex(x, y, z);
-        return this;
+        return vertex(x, y, z);
     }
 
     @Override
     public VertexConsumer setColor(int r, int g, int b, int a) {
-        b().setColor(r, g, b, a);
-        return this;
+        return color(r, g, b, a);
     }
 
     @Override
     public VertexConsumer setUv(float u, float v) {
-        b().setUv(u, v);
-        return this;
+        return uv(u, v);
     }
 
     @Override
     public VertexConsumer setUv1(int u, int v) {
-        b().setUv1(u, v);
-        return this;
+        return overlayCoords(u, v);
     }
 
     @Override
     public VertexConsumer setUv2(int u, int v) {
-        b().setUv2(u, v);
-        return this;
+        return uv2(u, v);
     }
 
     @Override
     public VertexConsumer setNormal(float x, float y, float z) {
-        b().setNormal(x, y, z);
-        return this;
+        return normal(x, y, z);
     }
 
     // ---- 1.20.1 names ---------------------------------------------------------------------------------------------------------
     public VertexConsumer vertex(double x, double y, double z) {
-        return addVertex((float) x, (float) y, (float) z);
+        vertexCount++;
+        b().addVertex((float) x, (float) y, (float) z);
+        return this;
     }
 
     public VertexConsumer vertex(Matrix4f pose, float x, float y, float z) {
-        return addVertex(pose, x, y, z);
+        Vector3f p = pose.transformPosition(x, y, z, new Vector3f());
+        return vertex(p.x(), p.y(), p.z());
     }
 
     public VertexConsumer color(int r, int g, int b, int a) {
-        return setColor(r, g, b, a);
+        b().setColor(r, g, b, a);
+        return this;
     }
 
     public VertexConsumer color(float r, float g, float b, float a) {
@@ -392,11 +410,13 @@ public final class CompatBufferBuilder implements VertexConsumer {
     }
 
     public VertexConsumer uv(float u, float v) {
-        return setUv(u, v);
+        b().setUv(u, v);
+        return this;
     }
 
     public VertexConsumer uv2(int u, int v) {
-        return setUv2(u, v);
+        b().setUv2(u, v);
+        return this;
     }
 
     public VertexConsumer uv2(int light) {
@@ -404,7 +424,8 @@ public final class CompatBufferBuilder implements VertexConsumer {
     }
 
     public VertexConsumer overlayCoords(int u, int v) {
-        return setUv1(u, v);
+        b().setUv1(u, v);
+        return this;
     }
 
     public VertexConsumer overlayCoords(int overlay) {
@@ -412,7 +433,8 @@ public final class CompatBufferBuilder implements VertexConsumer {
     }
 
     public VertexConsumer normal(float x, float y, float z) {
-        return setNormal(x, y, z);
+        b().setNormal(x, y, z);
+        return this;
     }
 
     public VertexConsumer normal(Matrix3f m, float x, float y, float z) {

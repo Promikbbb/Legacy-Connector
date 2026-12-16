@@ -7,6 +7,7 @@
   "plugin": "org.kylepitcock.legacyconnector.mixinplugin.LegacyMixinPlugin",
   "mixins": [
     "AttackArrowCheckHookMixin",
+    "BlockPredicateLegacyBlocksMixin",
     "StructureStartEmulationMixin",
     "WorldGenRegionEmulationMixin"
   ],

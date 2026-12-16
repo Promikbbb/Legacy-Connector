@@ -52,12 +52,35 @@ public final class MiddleCompat {
 
     /** {@code new ItemStack(ItemLike, int, CompoundTag capabilities)}: the capability tag has no meaning any more. */
     public static ItemStack newStack(net.minecraft.world.level.ItemLike item, int count, CompoundTag capNbt) {
+        return newStack(item, count);
+    }
+
+    /**
+     * {@code new ItemStack(ItemLike)} and {@code (ItemLike, int)}: 1.20.1 took a null item (a registry field not filled yet, an optional compat item)
+     * and made an empty stack ({@code isEmpty()} was true for a null item); 1.21.1 throws. The empty stack keeps the mod going as it did.
+     */
+    public static ItemStack newStack(net.minecraft.world.level.ItemLike item) {
+        return newStack(item, 1);
+    }
+
+    public static ItemStack newStack(net.minecraft.world.level.ItemLike item, int count) {
+        if (item == null || item.asItem() == null) return ItemStack.EMPTY;
         return new ItemStack(item, count);
     }
 
     /** {@code ItemStack.getAllEnchantments()}. */
     public static java.util.Map<LegacyEnchantment, Integer> getAllEnchantments(ItemStack stack) {
-        return HolderCompat.getEnchantments(stack);
+        // the gameplay enchantments, as the 1.20.1 method asked the item's hook (a tool adding levels through it); the stored ones without registries
+        net.minecraft.core.HolderLookup.RegistryLookup<net.minecraft.world.item.enchantment.Enchantment> lookup;
+        try {
+            lookup = MigrateContext.provider().lookup(net.minecraft.core.registries.Registries.ENCHANTMENT).orElse(null);
+        } catch (RuntimeException noRegistries) {
+            lookup = null;
+        }
+        if (lookup == null) return HolderCompat.getEnchantments(stack);
+        java.util.Map<LegacyEnchantment, Integer> out = new java.util.LinkedHashMap<>();
+        for (var e : stack.getAllEnchantments(lookup).entrySet()) out.put(LegacyEnchantments.legacy(e.getKey()), e.getIntValue());
+        return out;
     }
 
     /** {@code ItemStack.onBlockStartBreak(BlockPos, Player)}: the hook is gone; the break goes on. */

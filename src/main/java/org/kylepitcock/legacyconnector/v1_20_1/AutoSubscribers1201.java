@@ -69,6 +69,7 @@ public final class AutoSubscribers1201 {
         for (IModInfo mod : file.getMods()) if (!Forge1201Runtime.modIds().contains(mod.getModId())) return; // a file shared with a native mod: FML's path
         ModFileScanData scan = file.getFile().getScanResult();
         if (scan == null || !declaresMod(scan, entry.getName())) return; // the active container is not this entry's mod: leave it to FML
+        if (!everyModHasAnEntry(scan)) return; // another mod of the file has no entry: its provider registers the file's subscribers
         String modId = container.getModId();
         // a mod of another language provider (Kotlin for Forge) registers Kotlin objects by their instance, as that provider does
         boolean objects = !(container instanceof net.neoforged.fml.javafmlmod.FMLModContainer);
@@ -99,11 +100,26 @@ public final class AutoSubscribers1201 {
                 for (IModInfo mod : info.getMods()) if (!Forge1201Runtime.modIds().contains(mod.getModId())) translated = false;
                 if (!translated) continue; // a file shared with a native mod: FML's path
                 ModFileScanData scan = info.getFile().getScanResult();
-                if (scan != null) take(scan);
+                if (scan != null && everyModHasAnEntry(scan)) take(scan);
             }
         } catch (RuntimeException e) {
             LOG.warn("Could not take the event subscribers of translated mods before construction: {}", e.toString());
         }
+    }
+
+    /**
+     * Every {@code @Mod} of the file sits on a generated entry class ({@code <Main>_LcModEntry}, ModConstructors1201), whose constructor calls
+     * {@link #inject}. A mod class that got no entry (a Scala object constructed by its language provider) never calls it: taking that file's
+     * subscribers lost every one of them (geometry loaders, colour handlers, client setup), so the file stays on FML's or its provider's path.
+     */
+    public static boolean everyModHasAnEntry(ModFileScanData scan) {
+        boolean any = false;
+        for (ModFileScanData.AnnotationData a : scan.getAnnotations()) {
+            if (!MOD.equals(a.annotationType()) || a.targetType() != ElementType.TYPE) continue;
+            any = true;
+            if (!a.clazz().getClassName().endsWith("_LcModEntry")) return false;
+        }
+        return any;
     }
 
     /** Takes the file's {@code @EventBusSubscriber} entries out of its scan data, once; later calls answer the same list. */

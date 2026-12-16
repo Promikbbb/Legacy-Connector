@@ -330,6 +330,34 @@ class Forge1201ApiTest {
     }
 
     @Test
+    void staticCallThroughAModSubclassReachesTheRuleOfTheMinecraftClass() {
+        // a ShapedRecipe subclass calls the inherited 1.20.1 static itemStackFromJson(json) unqualified: javac names the subclass as the owner
+        String desc = "(Lcom/google/gson/JsonObject;)Lnet/minecraft/world/item/ItemStack;";
+        ClassNode strict = new ClassNode();
+        strict.name = "my/StrictShapedRecipe";
+        strict.superName = "net/minecraft/world/item/crafting/ShapedRecipe";
+        ClassNode node = with(new MethodInsnNode(Opcodes.INVOKESTATIC, "my/StrictShapedRecipe", "itemStackFromJson", desc, false));
+        assertEquals(1, ForgeApiRewrites1201.apply(node, java.util.Set.<String>of()::contains, (o, d) -> false, new Mc1201Hierarchy().add(strict).add(node)));
+        MethodInsnNode call = firstCall(node);
+        assertEquals(Opcodes.INVOKESTATIC, call.getOpcode());
+        assertEquals("legacyconnector/v1_20_1/ForgeApi1201", call.owner);
+        assertEquals("itemStackFromJson", call.name);
+        assertEquals(desc, call.desc);
+    }
+
+    @Test
+    void staticMethodTheModSubclassDeclaresItselfIsLeftAlone() {
+        String desc = "(Lcom/google/gson/JsonObject;)Lnet/minecraft/world/item/ItemStack;";
+        ClassNode own = new ClassNode();
+        own.name = "my/OwnShapedRecipe";
+        own.superName = "net/minecraft/world/item/crafting/ShapedRecipe";
+        own.methods.add(new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "itemStackFromJson", desc, null, null));
+        ClassNode node = with(new MethodInsnNode(Opcodes.INVOKESTATIC, "my/OwnShapedRecipe", "itemStackFromJson", desc, false));
+        assertEquals(0, ForgeApiRewrites1201.apply(node, java.util.Set.<String>of()::contains, (o, d) -> false, new Mc1201Hierarchy().add(own).add(node)));
+        assertEquals("my/OwnShapedRecipe", firstCall(node).owner);
+    }
+
+    @Test
     void getCapabilityOfAModClassThatDeclaresItWithOneArgumentIsLeftAlone() {
         // Thermal Dynamics' Grid answers getCapability(cap) itself and is no provider: NeoForge's lookup knows nothing of it (the duct had no energy capability)
         String desc = "(" + CAP + ")" + LAZY;
@@ -378,6 +406,167 @@ class Forge1201ApiTest {
         // a mod's own event keeps the call: its class implements ICancellableEvent
         ClassNode own = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "my/MyEvent", "setCanceled", "(Z)V", false));
         assertEquals(0, ForgeApiRewrites1201.apply(own));
+    }
+
+    /**
+     * A library's event contract interface declares isCanceled/setCanceled, which Forge's Event implemented for every event class: the class gets them
+     * (answered by the helper); a class marked cancelable keeps ICancellableEvent's, and a class without such an interface gets nothing.
+     */
+    @Test
+    void anEventContractInterfaceGetsForgesCancelMethods() {
+        ClassNode contract = new ClassNode();
+        contract.name = "lib/EventContract";
+        contract.superName = "java/lang/Object";
+        contract.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT;
+        contract.methods.add(new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "isCanceled", "()Z", null, null));
+        contract.methods.add(new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "setCanceled", "(Z)V", null, null));
+        ClassNode event = new ClassNode();
+        event.name = "lib/LibEvent";
+        event.superName = "net/neoforged/bus/api/Event";
+        event.interfaces.add("lib/EventContract");
+        ClassNode child = new ClassNode();
+        child.name = "lib/CancelableLibEvent";
+        child.superName = "lib/LibEvent";
+        ClassNode plain = new ClassNode();
+        plain.name = "lib/PlainEvent";
+        plain.superName = "net/neoforged/bus/api/Event";
+        Mc1201Hierarchy h = new Mc1201Hierarchy().add(contract).add(event).add(child).add(plain);
+
+        assertEquals(2, ForgeApiRewrites1201.addEventContract(event, h));
+        for (MethodNode m : event.methods) {
+            MethodInsnNode call = null;
+            for (var insn : m.instructions) if (insn instanceof MethodInsnNode c) call = c;
+            assertEquals(ForgeApiRewrites1201.HELPERS, call.owner);
+            assertEquals(m.name.equals("isCanceled") ? "legacyEventIsCanceled" : "legacyEventSetCanceled", call.name);
+            assertEquals("(Ljava/lang/Object;" + m.desc.substring(1), call.desc);
+        }
+        assertEquals(0, ForgeApiRewrites1201.addEventContract(child, h), "the parent's methods answer");
+        assertEquals(0, ForgeApiRewrites1201.addEventContract(plain, h), "no contract");
+        assertEquals(0, ForgeApiRewrites1201.addEventContract(contract, h), "never on the interface");
+    }
+
+    private static final String RESULT_DESC ="(Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;)V";
+
+    /** A mod event's own {@code setResult} that calls {@code super.setResult(result)}: NeoForge's Event has no such method, the super call goes to the helper. */
+    @Test
+    void aSuperCallToEventSetResultGoesThroughTheHelper() {
+        ClassNode node = with(new MethodInsnNode(Opcodes.INVOKESPECIAL, "net/neoforged/bus/api/Event", "setResult", RESULT_DESC, false));
+        assertEquals(1, ForgeApiRewrites1201.apply(node));
+        MethodInsnNode call = firstCall(node);
+        assertEquals(Opcodes.INVOKESTATIC, call.getOpcode());
+        assertEquals("eventSetResult", call.name);
+        assertEquals("(Ljava/lang/Object;" + RESULT_DESC.substring(1), call.desc);
+    }
+
+    /**
+     * Events of another jar of the set (a library's screen events that this jar's listeners cancel) reach the rules like the jar's own; an event class that
+     * declares the method itself keeps its own method.
+     */
+    @Test
+    void eventsOfOtherJarsReachTheRulesUnlessTheyDeclareTheMethod() {
+        ClassNode plain = new ClassNode();
+        plain.name = "lib/ClickEvent";
+        plain.superName = "net/neoforged/bus/api/Event";
+        ClassNode own = new ClassNode();
+        own.name = "lib/ResultEvent";
+        own.superName = "net/neoforged/bus/api/Event";
+        own.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "setResult", RESULT_DESC, null, null));
+        java.util.function.Predicate<String> events = java.util.Set.of("lib/ClickEvent", "lib/ResultEvent")::contains;
+
+        ClassNode cancel = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "lib/ClickEvent", "setCanceled", "(Z)V", false));
+        assertEquals(1, ForgeApiRewrites1201.apply(cancel, events, (o, d) -> false, new Mc1201Hierarchy().add(plain).add(cancel)));
+        assertEquals("eventSetCanceled", firstCall(cancel).name);
+
+        ClassNode result = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "lib/ResultEvent", "setResult", RESULT_DESC, false));
+        assertEquals(0, ForgeApiRewrites1201.apply(result, events, (o, d) -> false, new Mc1201Hierarchy().add(own).add(result)));
+        assertEquals("lib/ResultEvent", firstCall(result).owner);
+    }
+
+    private static final String TANK = "net/neoforged/neoforge/fluids/capability/templates/FluidTank";
+    private static final String TANK_READ = "(Lnet/minecraft/nbt/CompoundTag;)L" + TANK + ";";
+
+    /**
+     * A mod tank that inherits FluidTank's 1.20.1 {@code readFromNBT(tag)} and calls it on itself, and a subclass of that tank whose override calls
+     * {@code super.readFromNBT(tag)}: both reach the FluidTank rule, the super call its non-virtual base helper (the override must not be re-entered).
+     */
+    @Test
+    void anInheritedTankReadThroughModClassesReachesTheRule() {
+        ClassNode comp = new ClassNode();
+        comp.name = "my/TankComponent";
+        comp.superName = TANK;
+        ClassNode sided = new ClassNode();
+        sided.name = "my/SidedTank";
+        sided.superName = "my/TankComponent";
+        sided.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "readFromNBT", TANK_READ, null, null));
+        Mc1201Hierarchy h = new Mc1201Hierarchy().add(comp).add(sided);
+
+        ClassNode virtual = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "my/TankComponent", "readFromNBT", TANK_READ, false));
+        assertEquals(1, ForgeApiRewrites1201.apply(virtual, java.util.Set.<String>of()::contains, (o, d) -> false, h.add(virtual)));
+        assertEquals("tankRead", firstCall(virtual).name);
+
+        ClassNode superCall = with(new MethodInsnNode(Opcodes.INVOKESPECIAL, "my/TankComponent", "readFromNBT", TANK_READ, false));
+        assertEquals(1, ForgeApiRewrites1201.apply(superCall, java.util.Set.<String>of()::contains, (o, d) -> o.equals("my/TankComponent"), h.add(superCall)));
+        assertEquals("superTankRead", firstCall(superCall).name);
+        assertEquals(Opcodes.INVOKESTATIC, firstCall(superCall).getOpcode());
+    }
+
+    /**
+     * A tank component that also implements the layer's facade {@code INBTSerializable}: the facade class is the host side, so a call of Forge's
+     * {@code writeToNBT(CompoundTag)} through the component still reaches the tank rule (the facade left the answer UNKNOWN: NoSuchMethodError on save).
+     */
+    @Test
+    void anInheritedTankWriteThroughAClassWithAFacadeInterfaceReachesTheRule() {
+        String facade = "legacyconnector/v1_20_1/net/minecraftforge/common/util/INBTSerializable";
+        ClassNode comp = new ClassNode();
+        comp.name = "my/FacadeTank";
+        comp.superName = TANK;
+        comp.interfaces = new java.util.ArrayList<>(java.util.List.of(facade));
+        var shim = new org.kylepitcock.legacyconnector.loader.shim.ShimIndex(new java.util.HashMap<>(java.util.Map.of(facade,
+                new org.kylepitcock.legacyconnector.loader.shim.ClassInfo(facade, "java/lang/Object", java.util.List.of(), Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT))));
+        Mc1201Hierarchy h = new Mc1201Hierarchy().shim(shim).add(comp);
+        String write = "(Lnet/minecraft/nbt/CompoundTag;)Lnet/minecraft/nbt/CompoundTag;";
+        ClassNode virtual = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "my/FacadeTank", "writeToNBT", write, false));
+        assertEquals(1, ForgeApiRewrites1201.apply(virtual, java.util.Set.<String>of()::contains, (o, d) -> false, h.add(virtual)));
+        assertEquals("tankWrite", firstCall(virtual).name);
+    }
+
+    /** JourneyMap compares {@code event.getPhase()} with HIGHEST in a listener subscribed at HIGHEST: there the phase is the annotation's priority. */
+    @Test
+    void getPhaseInASubscribedMethodIsItsOwnPriority() {
+        String post = "net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Post";
+        ClassNode node = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, post, "getPhase", "()Lnet/neoforged/bus/api/EventPriority;", false));
+        MethodNode m = node.methods.get(0);
+        org.objectweb.asm.tree.AnnotationNode sub = new org.objectweb.asm.tree.AnnotationNode("Lnet/neoforged/bus/api/SubscribeEvent;");
+        sub.values = new java.util.ArrayList<>(List.of("priority", new String[] {"Lnet/neoforged/bus/api/EventPriority;", "HIGHEST"}));
+        m.visibleAnnotations = new java.util.ArrayList<>(List.of(sub));
+
+        assertEquals(1, ForgeApiRewrites1201.apply(node));
+
+        assertEquals(Opcodes.POP, m.instructions.getFirst().getOpcode(), "the event is dropped");
+        var read = (org.objectweb.asm.tree.FieldInsnNode) m.instructions.getFirst().getNext();
+        assertEquals("net/neoforged/bus/api/EventPriority", read.owner);
+        assertEquals("HIGHEST", read.name);
+        // no priority in the annotation: NORMAL; no annotation at all: the helper
+        sub.values = null;
+        ClassNode plain = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, post, "getPhase", "()Lnet/neoforged/bus/api/EventPriority;", false));
+        plain.methods.get(0).visibleAnnotations = new java.util.ArrayList<>(List.of(sub));
+        ForgeApiRewrites1201.apply(plain);
+        assertEquals("NORMAL", ((org.objectweb.asm.tree.FieldInsnNode) plain.methods.get(0).instructions.getFirst().getNext()).name);
+        ClassNode helper = with(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, post, "getPhase", "()Lnet/neoforged/bus/api/EventPriority;", false));
+        assertEquals(1, ForgeApiRewrites1201.apply(helper));
+        assertEquals("eventGetPhase", firstCall(helper).name);
+        assertEquals("(Ljava/lang/Object;)Lnet/neoforged/bus/api/EventPriority;", firstCall(helper).desc);
+    }
+
+    /** Modonomicon splits its book data with Forge's VanillaPacketSplitter; NeoForge splits on the connection, so the call goes to the stand-in. */
+    @Test
+    void vanillaPacketSplitterAppendGoesToTheTail() {
+        String desc = "(Lnet/minecraft/network/ConnectionProtocol;Lnet/minecraft/network/protocol/PacketFlow;Lnet/minecraft/network/protocol/Packet;Ljava/util/List;)V";
+        ClassNode node = with(new MethodInsnNode(Opcodes.INVOKESTATIC, "net/neoforged/neoforge/network/filters/VanillaPacketSplitter", "appendPackets", desc, false));
+        assertEquals(1, ForgeApiRewrites1201.apply(node));
+        assertEquals("legacyconnector/v1_20_1/ForgeApiTail1201", firstCall(node).owner);
+        assertEquals("vanillaPacketSplitterAppend", firstCall(node).name);
+        assertEquals(desc, firstCall(node).desc);
     }
 
     @Test

@@ -57,9 +57,17 @@ public final class Round5Compat {
         return net.minecraft.core.registries.BuiltInRegistries.TRIGGER_TYPES.getKey(trigger);
     }
 
-    /** {@code CreativeModeTab.Builder.backgroundSuffix("items")}: the tab image {@code textures/gui/container/creative_inventory/tab_items.png}. */
+    /**
+     * {@code CreativeModeTab.Builder.backgroundSuffix("item_search.png")}: the tab image {@code textures/gui/container/creative_inventory/tab_<suffix>}.
+     * The 1.20.1 suffix carried the file extension (vanilla passed {@code "item_search.png"}); a suffix without one gets {@code .png}.
+     */
     public static net.minecraft.world.item.CreativeModeTab.Builder tabBackgroundSuffix(net.minecraft.world.item.CreativeModeTab.Builder builder, String suffix) {
-        return builder.backgroundTexture(ResourceLocation.withDefaultNamespace("textures/gui/container/creative_inventory/tab_" + suffix + ".png"));
+        return builder.backgroundTexture(tabBackground(suffix));
+    }
+
+    static ResourceLocation tabBackground(String suffix) {
+        String file = suffix.endsWith(".png") ? suffix : suffix + ".png";
+        return ResourceLocation.withDefaultNamespace("textures/gui/container/creative_inventory/tab_" + file);
     }
 
     /** The spawn dimensions scale {@code EntityType} gained as a constructor parameter (its default). */

@@ -287,6 +287,12 @@ public final class InjectionRepair {
 
 
     private static Outcome one(HostIndex idx, String injector, MethodNode handler, String owner, String ownerPart, String name, String desc, String hint, HostIndex.Lookup lk, AnnotationNode a) {
+        // a constructor 1.21.1 no longer has, whose work point the layer puts back as a method with the same descriptor (K rows of mixin-targets.tsv)
+        if ("<init>".equals(name) && INJECT.equals(injector)) {
+            String old = desc != null ? desc : hint != null ? hint : capturedVoidDesc(handler);
+            String moved = TargetRemap.movedConstructor(owner, old);
+            if (moved != null && (lk.gone() || !lk.declared().contains(old))) return Outcome.repair((ownerPart == null ? "" : ownerPart) + moved + old, List.of());
+        }
         Outcome o = oneInner(idx, injector, handler, owner, ownerPart, name, desc, hint, lk, a);
         // a renamed target is reachable only through its table remap (any other repair would keep the old name)
         String renamed = TargetRemap.renamed(owner, name, idx.allSupers(owner));
@@ -298,6 +304,14 @@ public final class InjectionRepair {
             else o = Outcome.dead("method " + name + " was renamed to " + renamed + " in 1.21.1 and no table row rebuilds its old parameters");
         }
         return o.kind == Kind.DEAD ? o.at(owner + "." + name + (desc != null ? desc : hint != null ? hint : "")) : o;
+    }
+
+    /** The descriptor of a void method taking the parameters an @Inject handler captures (those before its callback), or null without a callback. */
+    private static String capturedVoidDesc(MethodNode handler) {
+        Type[] ha = Type.getArgumentTypes(handler.desc);
+        int cb = HandlerResigner.callbackIndex(ha);
+        if (cb < 0) return null;
+        return Type.getMethodDescriptor(Type.VOID_TYPE, Arrays.copyOfRange(ha, 0, cb));
     }
 
     private static Outcome oneInner(HostIndex idx, String injector, MethodNode handler, String owner, String ownerPart, String name, String desc, String hint, HostIndex.Lookup lk, AnnotationNode a) {
@@ -534,12 +548,17 @@ public final class InjectionRepair {
     // ---- @At targets --------------------------------------------------------------------------------------------------------
 
     /** Repairs and prunes the {@code @At(target)} of an injector; returns true when something changed. */
-    private static boolean atProof(AnnotationNode injector, MethodNode handler, String id, HostIndex idx, Counts counts, List<String> hosts) {
+    static boolean atProof(AnnotationNode injector, MethodNode handler, String id, HostIndex idx, Counts counts, List<String> hosts) {
         if (injector.values == null) return false;
         boolean changed = false;
         for (int i = 0; i + 1 < injector.values.size(); i += 2) {
             if (!"at".equals(injector.values.get(i))) continue;
             Object v = injector.values.get(i + 1);
+            if (v instanceof AnnotationNode single && AT.equals(single.desc)) {
+                // @Redirect, @ModifyArg, @ModifyVariable... take one @At, not an array: repaired and pinned the same way; an injector keeps its only point
+                changed |= singleAtProof(injector, handler, single, id, idx, counts, hosts);
+                continue;
+            }
             List<Object> ats = v instanceof List<?> l ? castList(l) : null;
             if (ats == null) continue;
             for (Iterator<Object> it = ats.iterator(); it.hasNext(); ) {
@@ -549,6 +568,11 @@ public final class InjectionRepair {
                     counts.notes.add("Mixin " + id + ": ObjectHolderRegistry.applyObjectHolders injection point moved to the end of each RegisterEvent dispatch");
                     changed = true;
                     continue;
+                }
+                if (pinOrdinal(injector, at, hosts)) {
+                    counts.atRepaired++;
+                    counts.notes.add("Mixin " + id + ": @At " + string(at, "target") + " pinned to the call 1.20.1 had (1.21.1 added more of it)");
+                    changed = true;
                 }
                 Outcome o = atOutcome(injector.desc, handler, at, idx);
                 switch (o.kind) {
@@ -574,6 +598,29 @@ public final class InjectionRepair {
         return changed;
     }
 
+    private static boolean singleAtProof(AnnotationNode injector, MethodNode handler, AnnotationNode at, String id, HostIndex idx, Counts counts, List<String> hosts) {
+        boolean changed = false;
+        if (objectHolderSync(at)) {
+            counts.atRepaired++;
+            counts.notes.add("Mixin " + id + ": ObjectHolderRegistry.applyObjectHolders injection point moved to the end of each RegisterEvent dispatch");
+            return true;
+        }
+        if (pinOrdinal(injector, at, hosts)) {
+            counts.atRepaired++;
+            counts.notes.add("Mixin " + id + ": @At " + string(at, "target") + " pinned to the call 1.20.1 had (1.21.1 added more of it)");
+            changed = true;
+        }
+        Outcome o = atOutcome(injector.desc, handler, at, idx);
+        if (o.kind == Kind.EXACT) counts.atExact++;
+        else if (o.kind == Kind.REPAIR) {
+            counts.atRepaired++;
+            counts.notes.add("Mixin " + id + ": @At target repaired for 1.21.1: " + o.selector);
+            setString(at, "target", o.selector);
+            changed = true;
+        }
+        return changed;
+    }
+
     /**
      * Forge's {@code GameData.postRegisterEvents} refills the {@code @ObjectHolder} fields after each registry's RegisterEvent
      * ({@code ObjectHolderRegistry.applyObjectHolders}); mods hook that call to fill their own holders (SuperMartijn642 core library's
@@ -592,6 +639,33 @@ public final class InjectionRepair {
             }
         }
         if (!shifted) at.visitEnum("shift", "Lorg/spongepowered/asm/mixin/injection/At$Shift;", "AFTER");
+        return true;
+    }
+
+    /** O rows of mixin-targets.tsv: an {@code @At} without an ordinal, in a method where 1.21.1 added calls of its target, gets the 1.20.1 call's ordinal. */
+    static boolean pinOrdinal(AnnotationNode injector, AnnotationNode at, List<String> hosts) {
+        if (has(at, "ordinal") || hosts == null || hosts.isEmpty()) return false;
+        String target = string(at, "target");
+        if (target == null) return false;
+        List<Object> methods = stringList(injector, "method");
+        if (methods == null) return false;
+        Integer pinned = null;
+        for (Object m : methods) {
+            if (!(m instanceof String sel)) continue;
+            String name = sel;
+            int semi = name.indexOf(';');
+            if (name.startsWith("L") && semi > 0) name = name.substring(semi + 1);   // Lowner;name(desc)
+            int paren = name.indexOf('(');
+            if (paren >= 0) name = name.substring(0, paren);
+            for (String host : hosts) {
+                Integer o = TargetRemap.pinnedOrdinal(host, name, target);
+                if (o == null) continue;
+                if (pinned != null && !pinned.equals(o)) return false;   // two methods, two answers: leave it
+                pinned = o;
+            }
+        }
+        if (pinned == null) return false;
+        at.visit("ordinal", pinned);
         return true;
     }
 

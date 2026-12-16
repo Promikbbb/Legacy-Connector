@@ -95,3 +95,4 @@ org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyWaterWalkerEnchantment	org
 org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyWaterWorkerEnchantment	org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyEnchantment
 org/kylepitcock/legacyconnector/v1_20_1/migrate/ResourceLocationDummy	java/lang/Object
 org/kylepitcock/legacyconnector/v1_20_1/migrate/Round15ClientDefaultedVertexConsumer	java/lang/Object
+org/kylepitcock/legacyconnector/v1_20_1/migrate/ClientRenderChunkInfo1201	java/lang/Object

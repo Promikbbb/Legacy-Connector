@@ -285,7 +285,18 @@ public final class VanillaFlattening {
             for (int key : candidates) {
                 BlockState s = states[key];
                 int score = 0;
-                for (var p : state.getProperties()) if (s.getValue(p).equals(state.getValue(p))) score++;
+                // What the block is attached to (a lever's or button's face, a slab's half) outranks which way it faces, and an opposite
+                // facing is nearer than a crossed one: a turned floor lever or button (a facing the legacy floor state never had) reads as
+                // the floor one on the same axis, not as a wall one that happens to share the facing.
+                for (var p : state.getProperties()) {
+                    Object want = state.getValue(p), have = s.getValue(p);
+                    if (want instanceof net.minecraft.core.Direction d) {
+                        if (have.equals(d)) score += 2;
+                        else if (((net.minecraft.core.Direction) have).getAxis() == d.getAxis()) score += 1;
+                    } else if (have.equals(want)) {
+                        score += 100;
+                    }
+                }
                 if (score > bestScore) {
                     bestScore = score;
                     best = key;

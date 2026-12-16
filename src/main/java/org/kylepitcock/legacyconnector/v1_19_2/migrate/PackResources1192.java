@@ -147,7 +147,7 @@ public final class PackResources1192 {
     }
 
     /**
-     * {@code FallbackResourceManager.fallbacks} (1.19.2: the packs; 1.19.3 made it a list of the manager's own pack entries, which carry a filter): the
+     * {@code FallbackResourceManager.fallbacks} of 1.18.2 code (the packs; 1.19 made it a list of the manager's own pack entries, which carry a filter): the
      * packs in the same order. A copy: what a mod adds to it does not reach the manager.
      */
     public static java.util.List<net.minecraft.server.packs.PackResources> fallbacks(net.minecraft.server.packs.resources.FallbackResourceManager manager) {

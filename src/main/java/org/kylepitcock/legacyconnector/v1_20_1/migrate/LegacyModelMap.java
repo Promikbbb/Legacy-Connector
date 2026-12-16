@@ -104,7 +104,12 @@ public final class LegacyModelMap extends AbstractMap<ResourceLocation, BakedMod
 
                             @Override
                             public BakedModel getValue() {
-                                return e.getValue();
+                                try {
+                                    return e.getValue();
+                                } catch (RuntimeException failed) {
+                                    traceOnce(key, failed);
+                                    throw failed;
+                                }
                             }
 
                             @Override
@@ -146,5 +151,19 @@ public final class LegacyModelMap extends AbstractMap<ResourceLocation, BakedMod
                 real.clear();
             }
         };
+    }
+
+    private static final java.util.Set<String> TRACED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * A model that fails to load while a legacy mod walks the model registry: a lazy registry (ModernFix's dynamic resources) logs only the message, so
+     * the stack is logged here once per failure site (exception type and first frame); the failure still goes to the caller unchanged.
+     */
+    static void traceOnce(Object key, RuntimeException failed) {
+        StackTraceElement[] st = failed.getStackTrace();
+        String site = failed.getClass().getName() + "@" + (st.length > 0 ? st[0] : "?");
+        if (TRACED.size() < 64 && TRACED.add(site)) {
+            org.slf4j.LoggerFactory.getLogger("LegacyConnector/Models").warn("Model {} failed to load while a legacy mod read the model registry (stack logged once per failure site)", key, failed);
+        }
     }
 }

@@ -56,4 +56,33 @@ class VertexConsumerBridge1201Test {
         VertexConsumerBridge1201.apply(n);
         assertTrue(n.methods.stream().noneMatch(m -> m.name.equals("addVertex") && m.desc.equals("(FFFIFFIIFFF)V")));
     }
+
+    /** The table's setNormal -> normal bridge ran first: the vertex is still ended after the normal, once (1.21.1 callers end no vertex). */
+    @Test
+    void aTableSetNormalBridgeAlsoEndsTheVertex() {
+        ClassNode n = new ClassNode();
+        n.version = Opcodes.V21;
+        n.access = Opcodes.ACC_PUBLIC;
+        n.name = "x/Unpacker";
+        n.superName = "java/lang/Object";
+        n.interfaces = new ArrayList<>(java.util.List.of(VC));
+        n.methods.add(stub("vertex", "(DDD)L" + VC + ";"));
+        n.methods.add(stub("normal", "(FFF)L" + VC + ";"));
+        n.methods.add(stub("endVertex", "()V"));
+        MethodNode table = new MethodNode(Opcodes.ACC_PUBLIC, "setNormal", "(FFF)L" + VC + ";", null, null);
+        table.instructions.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
+        for (int slot = 1; slot <= 3; slot++) table.instructions.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.FLOAD, slot));
+        table.instructions.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEVIRTUAL, "x/Unpacker", "normal", "(FFF)L" + VC + ";", false));
+        table.instructions.add(new InsnNode(Opcodes.ARETURN));
+        n.methods.add(table);
+        VertexConsumerBridge1201.apply(n);
+        VertexConsumerBridge1201.apply(n);
+        long ends = 0;
+        for (var insn : table.instructions) {
+            if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call && call.name.equals("endVertex")) ends++;
+        }
+        assertEquals(1, ends);
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        n.accept(cw);
+    }
 }

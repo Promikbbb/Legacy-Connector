@@ -40,6 +40,68 @@ public final class LegacyEnchantments {
         event.register(REGISTRY);
     }
 
+    private static volatile java.lang.reflect.Constructor<net.neoforged.neoforge.registries.RegisterEvent> registerEventConstructor;
+
+    /** Legacy listeners that added enchantments in the registration under the layer's key: the repeat under the vanilla key passes them by. */
+    private static final java.util.Set<Object> REGISTERED_FIRST = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()));
+
+    /** The registry's size before a legacy listener has the registration under the layer's key, else -1. */
+    public static int sizeIfFirst(net.neoforged.neoforge.registries.RegisterEvent event) {
+        // either key: the two posts of this registry reach a listener in priority phases, so the vanilla-key one can come first (a NORMAL listener gets it
+        // before the layer-key event's NORMAL phase); whichever a listener registers in first is its registration, the other its repeat
+        return event.getRegistry() == REGISTRY ? REGISTRY.size() : -1;
+    }
+
+    /** After a legacy listener had the registration under the layer's key: one that added entries does not get the repeat. */
+    public static void afterFirst(Object listener, net.neoforged.neoforge.registries.RegisterEvent event, int sizeBefore) {
+        if (sizeBefore >= 0 && event.getRegistry() == REGISTRY && REGISTRY.size() > sizeBefore) REGISTERED_FIRST.add(listener);
+    }
+
+    /**
+     * Whether a legacy listener sits out the repeated registration: it registered in the first one (a listener that resolves either key to the same Forge
+     * registry, such as a library re-posting Forge's registry event, would register every entry twice: "Adding duplicate key").
+     */
+    public static boolean skipRepeat(Object listener, net.neoforged.neoforge.registries.RegisterEvent event) {
+        return event.getRegistry() == REGISTRY && REGISTERED_FIRST.contains(listener);
+    }
+
+    /**
+     * Mod bus listener of the runtime, for the registration of this registry: Forge 1.20.1 fired it under {@code Registries.ENCHANTMENT}, so a mod (or a
+     * library such as a registration helper) that compares the event's key with that one registers nothing in the event NeoForge fires under the layer's
+     * key. The legacy mods' buses get the same registration once more under the vanilla key; what they register lands in this registry
+     * ({@code RegisterEvent.register} writes into the event's registry). A listener that compared with the layer's key registered in the first event.
+     */
+    public static void onRegister(net.neoforged.neoforge.registries.RegisterEvent event, java.util.Collection<String> legacyModIds) {
+        if (!KEY.equals(event.getRegistryKey())) return;
+        net.neoforged.neoforge.registries.RegisterEvent underVanillaKey = vanillaKeyEvent();
+        if (underVanillaKey == null) return;
+        for (String id : legacyModIds) {
+            net.neoforged.fml.ModList.get().getModContainerById(id).ifPresent(c -> {
+                if (c.getEventBus() == null) return;
+                try {
+                    c.getEventBus().post(underVanillaKey);
+                } catch (RuntimeException ex) {
+                    LOG.warn("{} failed while registering enchantments: {}", id, ex.toString());
+                }
+            });
+        }
+    }
+
+    static net.neoforged.neoforge.registries.RegisterEvent vanillaKeyEvent() {
+        try {
+            java.lang.reflect.Constructor<net.neoforged.neoforge.registries.RegisterEvent> c = registerEventConstructor;
+            if (c == null) {
+                c = net.neoforged.neoforge.registries.RegisterEvent.class.getDeclaredConstructor(ResourceKey.class, Registry.class);
+                c.setAccessible(true);
+                registerEventConstructor = c;
+            }
+            return c.newInstance(net.minecraft.core.registries.Registries.ENCHANTMENT, REGISTRY);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("Could not repeat the enchantment registration under the vanilla key; enchantments registered under it are missing", e);
+            return null;
+        }
+    }
+
     public static ResourceLocation idOf(LegacyEnchantment e) {
         return REGISTRY.getKey(e);
     }

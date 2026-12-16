@@ -350,6 +350,7 @@ public final class ItemBridge1122 {
         // an item that never called setHasSubtypes but lists stacks of several metadata values in the creative inventory is still one item per
         // value in 1.12 (Galacticraft's buggy: 0 to 3 are the storage sizes); an item with durability uses its damage as damage instead
         boolean subtypes = hasSubtypes(item);
+        boolean listingWorked = false;
         if (subtypes || (maxDamage(item) <= 0 && !damageable(item))) {
             try {
                 NonNullList<legacyconnector.v1_12_2.net.minecraft.item.ItemStack> list = NonNullList.create();
@@ -370,6 +371,7 @@ public final class ItemBridge1122 {
                 // Empty listings may be waiting for a mod registry; an NBT-only item intentionally has no metadata variants.
                 if (out.isEmpty() && !tagged) DEFERRED_ENUMERATION.add(item);
                 else DEFERRED_ENUMERATION.remove(item);
+                listingWorked = !tagged;
                 try {
                     rememberNameSamples(item, list);
                 } catch (RuntimeException | LinkageError ignored) {
@@ -383,7 +385,70 @@ public final class ItemBridge1122 {
                 else LOG.debug("Could not list the subtypes of {} yet (listed again after initialization): {}", item.getRegistryName(), e.toString());
             }
         }
+        // only beside a listing that worked: a first empty one may wait for its mod's registries (listed again after initialization); an item that
+        // lists nothing at all (hidden machines) is filled on that pass
+        if (subtypes && listingWorked && (!out.isEmpty() || completingSubtypes)) {
+            var itemName = item.getRegistryName();
+            var named = itemName == null ? java.util.Set.<Integer>of()
+                    : org.kylepitcock.legacyconnector.v1_12_2.advancement.Advancements1122.namedSubtypes(itemName.toString());
+            for (int meta : unlistedBlockMetas(item)) {
+                // only values the mod's own advancements or recipes name: a block's other values (fill levels, double slabs) were never stacks of it
+                if (out.contains(meta) || !named.contains(meta)) continue;
+                out.add(meta);
+                var known = VARIANTS.get(item);
+                var name = item.getRegistryName();
+                if (name != null && (known == null || !known.containsKey(meta))) UNLISTED_ADDED.computeIfAbsent(name.getNamespace(), k -> new java.util.TreeSet<>()).add(name.getPath() + "." + meta);
+            }
+        }
         if (out.isEmpty() || (!subtypes && !out.contains(0))) out.add(0, 0);
+        return out;
+    }
+
+    /**
+     * The metadata values of a subtype block item that the creative inventory leaves out but that name a block state of their own (Immersive
+     * Engineering's multiblock machines and blast furnaces: hidden from the tabs, yet each a stack of its own meta that advancements, manuals and
+     * recipes show). In 1.12 every such stack drew its own model; as one modern item they all drew meta 0. A value counts when the item places that
+     * very meta, the block reads it back unchanged ({@code getMetaFromState(getStateFromMeta(m)) == m}) and drops it ({@code damageDropped}), and its
+     * state is not one an earlier value already gave.
+     */
+    /** Per mod, the "item.meta" subtypes {@link #unlistedBlockMetas} added (for the load summary). */
+    private static final Map<String, java.util.SortedSet<String>> UNLISTED_ADDED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A summary of the subtypes added that no creative tab listed, or an empty string. */
+    public static String unlistedSummary() {
+        StringBuilder sb = new StringBuilder();
+        for (var e : new java.util.TreeMap<>(UNLISTED_ADDED).entrySet()) {
+            // per item: how many of its values were added ("metal_multiblock x12")
+            var perItem = new java.util.TreeMap<String, Integer>();
+            for (String s : e.getValue()) perItem.merge(s.substring(0, s.lastIndexOf('.')), 1, Integer::sum);
+            sb.append(' ').append(e.getKey()).append('=').append(e.getValue().size()).append(' ')
+                    .append(perItem.entrySet().stream().map(p -> p.getKey() + " x" + p.getValue()).toList());
+        }
+        return sb.toString();
+    }
+
+    static List<Integer> unlistedBlockMetas(Item item) {
+        List<Integer> out = new ArrayList<>();
+        if (!(item instanceof legacyconnector.v1_12_2.net.minecraft.item.ItemBlock ib)) return out;
+        legacyconnector.v1_12_2.net.minecraft.block.Block block;
+        try {
+            block = ib.getBlock();
+        } catch (RuntimeException | LinkageError e) {
+            return out;
+        }
+        if (block == null) return out;
+        java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (int m = 0; m < 16; m++) {
+            try {
+                if (ib.getMetadata(m) != m) continue;
+                var state = block.getStateFromMeta(m);
+                // the block also drops that meta (1.12's subtype contract): a log's higher values only turn it (its drop is the wood type)
+                if (state == null || block.getMetaFromState(state) != m || block.damageDropped(state) != m || !seen.add(state)) continue;
+                out.add(m);
+            } catch (RuntimeException | LinkageError e) {
+                // a value the block can not read is no subtype
+            }
+        }
         return out;
     }
 

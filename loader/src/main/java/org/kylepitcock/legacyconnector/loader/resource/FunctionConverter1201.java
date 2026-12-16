@@ -1,5 +1,9 @@
 package org.kylepitcock.legacyconnector.loader.resource;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -84,7 +88,99 @@ public final class FunctionConverter1201 {
         result = convertItemStacks(result);
         result = convertEntityNbt(result);
         result = convertEnchantedItemArgument(result);
+        result = convertItemArgumentNbt(result);
         return result;
+    }
+
+    /** An item argument with NBT where a command takes an item ({@code give <target> <item>{...}}, {@code ... with <item>{...}}, {@code clear <target> <item>{...}}). */
+    private static final Pattern ITEM_ARGUMENT_NBT = Pattern.compile("\\b(give\\s+\\S+\\s+|\\bwith\\s+|clear\\s+\\S+\\s+)([a-z0-9_.-]+:[a-z0-9_./-]+|[a-z0-9_./-]+)\\{");
+
+    /**
+     * 1.20.1 item arguments carried NBT ({@code aether:zanite_pickaxe{Unbreakable:1}}); 1.21.1's take components ({@code [minecraft:unbreakable={}]}). The
+     * NBT goes through the same mapping as recipe results; the mod's own keys become {@code minecraft:custom_data}. One that cannot be mapped is left.
+     */
+    static String convertItemArgumentNbt(String command) {
+        Matcher m = ITEM_ARGUMENT_NBT.matcher(command);
+        StringBuilder out = new StringBuilder();
+        int from = 0;
+        while (m.find(from)) {
+            int open = m.end() - 1;
+            int close = matchingBrace(command, open);
+            if (close < 0) break;
+            String id = resourceId(m.group(2));
+            String converted = null;
+            try {
+                JsonObject components = ItemComponents1201.toComponents(id, Snbt1201.parseCompound(command.substring(open, close + 1)));
+                if (components != null) converted = id + componentList(components);
+            } catch (RuntimeException e) {
+                converted = null;
+            }
+            out.append(command, from, m.start(2));
+            out.append(converted != null ? converted : command.substring(m.start(2), close + 1));
+            from = close + 1;
+        }
+        out.append(command.substring(from));
+        return out.toString();
+    }
+
+    private static int matchingBrace(String s, int open) {
+        int depth = 0;
+        boolean quoted = false;
+        char quote = 0;
+        for (int i = open; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quoted) {
+                if (c == '\\') i++;
+                else if (c == quote) quoted = false;
+            } else if (c == '"' || c == '\'') {
+                quoted = true;
+                quote = c;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}' && --depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** {@code [k=v,...]} of an item argument; values are SNBT ({@code custom_data} is SNBT already). */
+    private static String componentList(JsonObject components) {
+        StringBuilder b = new StringBuilder("[");
+        for (var e : components.entrySet()) {
+            if (b.length() > 1) b.append(',');
+            b.append(e.getKey()).append('=');
+            if (e.getKey().equals("minecraft:custom_data") && e.getValue().isJsonPrimitive()) b.append(e.getValue().getAsString());
+            else b.append(snbt(e.getValue()));
+        }
+        return b.append(']').toString();
+    }
+
+    private static String snbt(JsonElement e) {
+        if (e == null || e.isJsonNull()) return "{}";
+        if (e.isJsonObject()) {
+            StringBuilder b = new StringBuilder("{");
+            for (var en : e.getAsJsonObject().entrySet()) {
+                if (b.length() > 1) b.append(',');
+                b.append(quote(en.getKey())).append(':').append(snbt(en.getValue()));
+            }
+            return b.append('}').toString();
+        }
+        if (e.isJsonArray()) {
+            StringBuilder b = new StringBuilder("[");
+            for (JsonElement x : e.getAsJsonArray()) {
+                if (b.length() > 1) b.append(',');
+                b.append(snbt(x));
+            }
+            return b.append(']').toString();
+        }
+        JsonPrimitive p = e.getAsJsonPrimitive();
+        if (p.isString()) return quote(p.getAsString());
+        return p.getAsString();
+    }
+
+    private static String quote(String s) {
+        return '"' + s.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
     }
 
     private static String convertParticle(String command) {

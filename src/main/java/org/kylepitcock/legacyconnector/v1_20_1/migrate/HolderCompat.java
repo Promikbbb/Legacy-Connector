@@ -55,6 +55,11 @@ public final class HolderCompat {
         }
     }
 
+    /** The live holder of a legacy enchantment, or null (none registered, or no registry yet). */
+    public static Holder<Enchantment> holderOrNullOf(LegacyEnchantment e) {
+        return holderOrNull(e);
+    }
+
     public static Holder<Enchantment> holder(LegacyEnchantment e) {
         return e.holder();
     }
@@ -185,7 +190,14 @@ public final class HolderCompat {
     }
 
     public static net.minecraft.world.item.enchantment.EnchantmentInstance newEnchantmentInstance(LegacyEnchantment e, int level) {
-        return new net.minecraft.world.item.enchantment.EnchantmentInstance(holder(e), level);
+        try {
+            return new net.minecraft.world.item.enchantment.EnchantmentInstance(holder(e), level);
+        } catch (IllegalStateException beforeAWorld) {
+            // 1.20.1's enchantments were static, so an instance made in a mod's setup (an IMC message) was valid: one by key, bound when read
+            ResourceLocation id = e.wrappedId() != null ? e.wrappedId() : LegacyEnchantments.idOf(e);
+            if (id == null) throw beforeAWorld;
+            return new net.minecraft.world.item.enchantment.EnchantmentInstance(new LazyEnchantmentHolder(e, id), level);
+        }
     }
 
     public static AttributeModifier newModifier(String name, double amount, AttributeModifier.Operation op) {
@@ -292,6 +304,38 @@ public final class HolderCompat {
 
     private static volatile net.minecraft.core.Registry<Enchantment> lazyView;
 
+    /** The ids of vanilla's enchantments (its static keys, readable without a registry). */
+    static final java.util.Set<ResourceLocation> VANILLA_ENCHANTMENTS = vanillaEnchantmentIds();
+
+    private static java.util.Set<ResourceLocation> vanillaEnchantmentIds() {
+        java.util.Set<ResourceLocation> ids = new java.util.HashSet<>();
+        for (java.lang.reflect.Field f : net.minecraft.world.item.enchantment.Enchantments.class.getFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType() != net.minecraft.resources.ResourceKey.class) continue;
+            try {
+                ids.add(((net.minecraft.resources.ResourceKey<?>) f.get(null)).location());
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // not a key
+            }
+        }
+        return java.util.Set.copyOf(ids);
+    }
+
+    /** Enchantment ids 1.21 renamed (1.20.1 name to 1.21.1 name). */
+    private static final java.util.Map<ResourceLocation, ResourceLocation> RENAMED_ENCHANTMENTS = java.util.Map.of(
+            ResourceLocation.withDefaultNamespace("sweeping"), ResourceLocation.withDefaultNamespace("sweeping_edge"));
+
+    static Object renamedEnchantmentId(Object arg) {
+        if (arg instanceof ResourceLocation l) {
+            ResourceLocation to = RENAMED_ENCHANTMENTS.get(l);
+            return to != null ? to : l;
+        }
+        if (arg instanceof net.minecraft.resources.ResourceKey<?> k && k.registry().equals(Registries.ENCHANTMENT.location())) {
+            ResourceLocation to = RENAMED_ENCHANTMENTS.get(k.location());
+            return to != null ? net.minecraft.resources.ResourceKey.create(Registries.ENCHANTMENT, to) : k;
+        }
+        return arg;
+    }
+
     private static ResourceLocation idOf(Object arg) {
         if (arg instanceof ResourceLocation l) return l;
         if (arg instanceof net.minecraft.resources.ResourceKey<?> k) return k.location();
@@ -304,6 +348,8 @@ public final class HolderCompat {
                 new Class<?>[] {net.minecraft.core.Registry.class}, (proxy, method, args) -> {
                     String name = method.getName();
                     if (name.equals("key") && method.getParameterCount() == 0) return Registries.ENCHANTMENT;
+                    // an id 1.21 renamed, read from a mod's config or code: the 1.20.1 registry knew it under that name
+                    if (args != null && args.length == 1) args[0] = renamedEnchantmentId(args[0]);
                     if (method.getDeclaringClass() == Object.class) {
                         return switch (name) {
                             case "hashCode" -> System.identityHashCode(proxy);
@@ -314,8 +360,11 @@ public final class HolderCompat {
                     // a wrapper knows its own id: answered without the registry, which does not exist before the first datapack load (Quark's
                     // AncientTomesModule lists the enchantments' ids in its static initializer, during mod construction)
                     if (args != null && args.length == 1 && args[0] instanceof LegacyEnchantment e) {
-                        if (name.equals("getKey")) return e.wrappedId();
-                        if (name.equals("getResourceKey")) return java.util.Optional.of(net.minecraft.resources.ResourceKey.create(Registries.ENCHANTMENT, e.wrappedId()));
+                        // a mod's own enchantment wraps nothing: its id is the one it registered under
+                        ResourceLocation id = e.wrappedId() != null ? e.wrappedId() : LegacyEnchantments.idOf(e);
+                        if (name.equals("getKey")) return id;
+                        if (name.equals("getResourceKey")) return id == null ? java.util.Optional.empty()
+                                : java.util.Optional.of(net.minecraft.resources.ResourceKey.create(Registries.ENCHANTMENT, id));
                     }
                     try {
                         java.util.Optional<net.minecraft.core.Registry<Enchantment>> found = MigrateContext.registries().registry(Registries.ENCHANTMENT);
@@ -324,9 +373,17 @@ public final class HolderCompat {
                             // mods' own enchantments (LegacyEnchantments.REGISTRY) exist; the vanilla ones join once the world's registries load
                             if (args != null && args.length == 1 && idOf(args[0]) != null && (name.equals("get") || name.equals("getOptional"))) {
                                 LegacyEnchantment own = LegacyEnchantments.REGISTRY.get(idOf(args[0]));
+                                // 1.20.1's vanilla enchantments were static registry entries, there from the start: a mod's config listing them by id
+                                // (read at load) found them. A wrapper by id stands in until the world's registry binds it (equal by id to the later one)
+                                if (own == null && VANILLA_ENCHANTMENTS.contains(idOf(args[0]))) own = LegacyEnchantment.ofId(idOf(args[0]));
                                 return name.equals("get") ? own : java.util.Optional.ofNullable(own);
                             }
-                            if (args != null && args.length == 1 && name.equals("getKey") && args[0] instanceof LegacyEnchantment e) return e.wrappedId();
+                            if (args != null && args.length == 1 && idOf(args[0]) != null && name.equals("containsKey")
+                                    && VANILLA_ENCHANTMENTS.contains(idOf(args[0]))) {
+                                return true;
+                            }
+                            if (args != null && args.length == 1 && name.equals("getKey") && args[0] instanceof LegacyEnchantment e)
+                                return e.wrappedId() != null ? e.wrappedId() : LegacyEnchantments.idOf(e);
                             return method.invoke(LegacyEnchantments.REGISTRY, args);
                         }
                         net.minecraft.core.Registry<Enchantment> real = found.get();
@@ -335,13 +392,29 @@ public final class HolderCompat {
                             if (id != null && name.equals("get")) return LegacyEnchantments.lookupLegacy(id);
                             if (id != null && name.equals("getOptional")) return java.util.Optional.ofNullable(LegacyEnchantments.lookupLegacy(id));
                         }
-                        if (args == null && (name.equals("iterator") || name.equals("stream"))) {
+                        // Iterable's own forEach and spliterator also iterate: a default method reaches the handler and would hand out vanilla
+                        // Enchantments (a ClassCastException where the mod expects its legacy type)
+                        boolean iterate = args == null && (name.equals("iterator") || name.equals("stream") || name.equals("spliterator"))
+                                || args != null && args.length == 1 && name.equals("forEach") && args[0] instanceof java.util.function.Consumer;
+                        if (iterate) {
                             java.util.List<Object> all = new java.util.ArrayList<>();
                             for (ResourceLocation id : real.keySet()) {
                                 LegacyEnchantment e = LegacyEnchantments.lookupLegacy(id);
                                 if (e != null) all.add(e);
                             }
+                            if (name.equals("forEach")) {
+                                all.forEach((java.util.function.Consumer<Object>) args[0]);
+                                return null;
+                            }
+                            if (name.equals("spliterator")) return all.spliterator();
                             return name.equals("iterator") ? all.iterator() : all.stream();
+                        }
+                        if (args != null && args.length == 1 && name.equals("getTagOrEmpty")) {
+                            // the holders of a tag hand out the legacy wrappers too (Mantle's tag value streams map Holder::value), like the iteration
+                            java.util.List<net.minecraft.core.Holder<Enchantment>> holders = new java.util.ArrayList<>();
+                            for (net.minecraft.core.Holder<Enchantment> h : real.getTagOrEmpty((net.minecraft.tags.TagKey<Enchantment>) args[0]))
+                                holders.add(legacyValued(h));
+                            return holders;
                         }
                         if (args == null && name.equals("entrySet")) {
                             // key-value pairs with the legacy wrappers as values, like the iteration above
@@ -352,6 +425,30 @@ public final class HolderCompat {
                             }
                             return java.util.Collections.unmodifiableSet(entries);
                         }
+                        return method.invoke(real, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+    }
+
+    /** A holder of the real registry whose {@code value()} is the legacy wrapper (what a 1.20.1 mod's code casts it to); everything else is the holder's. */
+    @SuppressWarnings("unchecked")
+    static net.minecraft.core.Holder<Enchantment> legacyValued(net.minecraft.core.Holder<Enchantment> real) {
+        java.util.Optional<net.minecraft.resources.ResourceKey<Enchantment>> key = real.unwrapKey();
+        LegacyEnchantment legacy = key.map(k -> LegacyEnchantments.lookupLegacy(k.location())).orElse(null);
+        if (legacy == null) return real;
+        return (net.minecraft.core.Holder<Enchantment>) java.lang.reflect.Proxy.newProxyInstance(net.minecraft.core.Holder.class.getClassLoader(),
+                new Class<?>[] {net.minecraft.core.Holder.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("value") && method.getParameterCount() == 0) return legacy;
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "hashCode" -> real.hashCode();
+                            case "equals" -> args[0] == proxy || real.equals(args[0]);
+                            default -> real.toString();
+                        };
+                    }
+                    try {
                         return method.invoke(real, args);
                     } catch (java.lang.reflect.InvocationTargetException e) {
                         throw e.getCause();

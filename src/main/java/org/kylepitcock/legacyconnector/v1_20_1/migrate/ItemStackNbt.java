@@ -68,15 +68,52 @@ public final class ItemStackNbt {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (extra == null) {
             // an explicitly empty custom data is an empty tag, as in 1.20.1 (`if (!hasTag()) setTag(new CompoundTag()); getTag().put(...)` is a common pattern)
-            if (data == null) return null;
+            if (data == null) {
+                // a damageable item: 1.20.1's constructor gave every such stack a tag ({Damage:0}), so getTag never answered null for one (a flask's
+                // effect list read from it). The view writes no data until the mod puts a key of its own (LiveItemTag.pending)
+                return stack.isDamageableItem() ? LiveItemTag.pending(stack, null) : null;
+            }
             return new LiveItemTag(stack, detach(stack, data)); // live: a mod that mutates what hasTag/getTag handed out keeps working
         }
         // the number keys read through to their components; the compound keys (a named or enchanted stack) are shown, and a mod's own keys still write
         // through, as they did into the 1.20.1 tag (weapon experience, settings saved by a menu packet)
         if (data != null) return new LiveItemTag(stack, detach(stack, data), compoundKeys(extra));
-        CompoundTag merged = data == null ? new CompoundTag() : data.copyTag();
-        merged.merge(extra);
-        return merged;
+        // no custom data yet (a damaged or named stack): the same live view, which takes custom data only when the mod writes a key of its own (a write
+        // into the former detached copy was lost, unlike the 1.20.1 tag)
+        return LiveItemTag.pending(stack, compoundKeys(extra));
+    }
+
+    private static final java.lang.reflect.Constructor<CustomData> SHARING = sharingConstructor();
+
+    private static java.lang.reflect.Constructor<CustomData> sharingConstructor() {
+        try {
+            java.lang.reflect.Constructor<CustomData> c = CustomData.class.getDeclaredConstructor(CompoundTag.class);
+            org.kylepitcock.legacyconnector.compat.jdk.ReflectionCompat.setAccessible(c, true);
+            return c;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * A pending view's first write: the stack's custom data becomes a tag sharing the view's map (later writes through the view land in the stack, as
+     * into the 1.20.1 tag). If the stack got custom data meanwhile, the view's keys are merged into it instead.
+     */
+    static void attachShared(ItemStack stack, CompoundTag view) {
+        CustomData current = stack.get(DataComponents.CUSTOM_DATA);
+        CompoundTag plain = LiveItemTag.sharing(view);
+        if (current != null || SHARING == null) {
+            CompoundTag live = detach(stack, current == null ? CustomData.EMPTY : current);
+            for (String key : plain.getAllKeys()) live.put(key, plain.get(key));
+            return;
+        }
+        try {
+            CustomData shared = SHARING.newInstance(plain);
+            stack.set(DataComponents.CUSTOM_DATA, shared);
+            LIVE.put(shared, new java.lang.ref.WeakReference<>(stack));
+        } catch (ReflectiveOperationException e) {
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(plain));
+        }
     }
 
     /**

@@ -219,8 +219,11 @@ public final class DataConverter1201 {
         return path + suffix;
     }
 
-    /** {@code forge:ingots/iron} or {@code #forge:ingots/iron} to {@code c:...}; anything else unchanged. */
-    static String mapTag(String s) {
+    /**
+     * {@code forge:ingots/iron} or {@code #forge:ingots/iron} to {@code c:...}; anything else unchanged. Public: the runtime's {@code ConventionTags1201}
+     * maps the tag keys a legacy mod builds in code with the same table.
+     */
+    public static String mapTag(String s) {
         boolean hash = s.startsWith("#");
         String id = hash ? s.substring(1) : s;
         if (!id.startsWith("forge:")) return s;

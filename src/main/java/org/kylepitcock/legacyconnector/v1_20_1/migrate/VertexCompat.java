@@ -104,7 +104,69 @@ public final class VertexCompat {
         }
         if (c instanceof LegacyQuadBakingVertexConsumer q) q.endLegacyVertex();
         else if (c instanceof LegacyEndVertexConsumer legacy) legacy.legacyEndVertex();
+        else if (c != null) {
+            // a 1.20.1 mod's own consumer (a delegating wrapper passing it on, a quad collector finishing its vertex) keeps its endVertex()
+            java.lang.invoke.MethodHandle own = MOD_END_VERTEX.get(c.getClass()).orElse(null);
+            if (own != null) {
+                try {
+                    own.invoke(c);
+                } catch (RuntimeException | Error e) {
+                    throw e;
+                } catch (Throwable t) {
+                    throw new IllegalStateException(t);
+                }
+            } else {
+                // Forge 1.20.1's VertexConsumerWrapper.endVertex() passed the call to its parent (a mod's transforming pipeline over a quad baker):
+                // NeoForge's has no endVertex, so the baker below never finished a vertex. By name: this class also links on a dedicated server.
+                java.lang.reflect.Field parentField = WRAPPER_PARENT.get(c.getClass()).orElse(null);
+                if (parentField != null) {
+                    try {
+                        Object parent = parentField.get(c);
+                        if (parent instanceof VertexConsumer p && p != c) endVertex(p);
+                    } catch (IllegalAccessException ignored) {
+                        // not readable: nothing to pass on
+                    }
+                }
+            }
+        }
     }
+
+    private static final String NEOFORGE_WRAPPER = "net.neoforged.neoforge.client.model.pipeline.VertexConsumerWrapper";
+
+    /** NeoForge's {@code VertexConsumerWrapper.parent} for a class extending it, per class. */
+    private static final ClassValue<java.util.Optional<java.lang.reflect.Field>> WRAPPER_PARENT = new ClassValue<>() {
+        @Override
+        protected java.util.Optional<java.lang.reflect.Field> computeValue(Class<?> type) {
+            for (Class<?> k = type; k != null; k = k.getSuperclass()) {
+                if (!k.getName().equals(NEOFORGE_WRAPPER)) continue;
+                try {
+                    java.lang.reflect.Field f = k.getDeclaredField("parent");
+                    f.setAccessible(true);
+                    return java.util.Optional.of(f);
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    return java.util.Optional.empty();
+                }
+            }
+            return java.util.Optional.empty();
+        }
+    };
+
+    /** The public {@code endVertex()} a class outside the game declares (1.21.1's VertexConsumer has none), per class. */
+    private static final ClassValue<java.util.Optional<java.lang.invoke.MethodHandle>> MOD_END_VERTEX = new ClassValue<>() {
+        @Override
+        protected java.util.Optional<java.lang.invoke.MethodHandle> computeValue(Class<?> type) {
+            try {
+                java.lang.reflect.Method m = type.getMethod("endVertex");
+                Class<?> owner = m.getDeclaringClass();
+                String n = owner.getName();
+                if (m.getReturnType() != void.class || n.startsWith("net.minecraft.") || n.startsWith("com.mojang.") || n.startsWith("net.neoforged.")
+                        || n.startsWith("org.kylepitcock.")) return java.util.Optional.empty();
+                return java.util.Optional.of(java.lang.invoke.MethodHandles.publicLookup().unreflect(m));
+            } catch (NoSuchMethodException | IllegalAccessException | RuntimeException e) {
+                return java.util.Optional.empty();
+            }
+        }
+    };
 
     /** {@code VertexConsumer.vertex(x, y, z, r, g, b, a, u, v, overlay, light, nx, ny, nz)} (a whole vertex in one call): {@code addVertex} with a packed colour. */
     public static void vertex(VertexConsumer c, float x, float y, float z, float r, float g, float b, float a, float u, float v, int overlay, int light, float nx, float ny, float nz) {

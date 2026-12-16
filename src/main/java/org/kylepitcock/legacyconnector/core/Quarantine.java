@@ -27,7 +27,7 @@ public final class Quarantine {
     private Quarantine() {}
 
     public static void install(Set<String> modIds) {
-        if (modIds.isEmpty()) return;
+        if (modIds.isEmpty() || !LegacyConfig.quarantineEnabled()) return;
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 record(modIds, ModLoader.getLoadingIssues());
@@ -39,6 +39,7 @@ public final class Quarantine {
 
     /** Writes one mod to the list at once (a handler of the mod threw during loading and was contained, see {@code LoadGuard1201}). */
     public static void recordNow(String modId, String reason) {
+        if (!LegacyConfig.quarantineEnabled()) return;
         Path dir = FMLPaths.GAMEDIR.get().resolve(".legacyconnector");
         String jar = loaded(dir.resolve("loaded-1201.tsv")).get(modId);
         if (jar == null) return;
@@ -70,7 +71,7 @@ public final class Quarantine {
 
     /** Marks one translated mod as failed for the next launch (an attributed error outside the loading issues); no-op for a mod this launch did not load from a jar. */
     public static synchronized void mark(String modId, String reason) {
-        if (modId == null) return;
+        if (modId == null || !LegacyConfig.quarantineEnabled()) return;
         String text = reason == null ? "" : reason.replaceAll("[\\t\\r\\n]+", " ");
         write(Map.of(modId, text));
     }

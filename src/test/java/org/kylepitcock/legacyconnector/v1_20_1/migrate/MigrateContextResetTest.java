@@ -37,6 +37,32 @@ class MigrateContextResetTest {
         assertNotSame(second, MigrateContext.provider());
     }
 
+    /** A world's access: it has the data-driven registries (dimension types) every world has. */
+    private static net.minecraft.core.RegistryAccess worldAccess() {
+        var dimensions = new net.minecraft.core.MappedRegistry<>(net.minecraft.core.registries.Registries.DIMENSION_TYPE, com.mojang.serialization.Lifecycle.stable());
+        dimensions.freeze();
+        return new net.minecraft.core.RegistryAccess.ImmutableRegistryAccess(java.util.List.of(dimensions)).freeze();
+    }
+
+    @Test
+    void worldlessAccessNeverHidesTheWorldsRegistries() {
+        var world = worldAccess();
+        MigrateContext.remember(world);
+        assertSame(world, MigrateContext.registries());
+        // translated code hands the layer's own built-in-only fallback back to a bridged method: it must not replace the world's access
+        MigrateContext.remember(net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY));
+        assertSame(world, MigrateContext.registries());
+        WorldStateReset.clientLoggedOut();
+        // no world: the fallback, which is world-less, and remembering it changes nothing
+        var none = MigrateContext.registries();
+        org.junit.jupiter.api.Assertions.assertTrue(MigrateContext.worldless(none));
+        MigrateContext.remember(none);
+        var next = worldAccess();
+        MigrateContext.remember(next);
+        assertSame(next, MigrateContext.registries());
+        WorldStateReset.clientLoggedOut();
+    }
+
     @Test
     void anotherThreadsRememberedProviderIsInvalidatedToo() throws Exception {
         HolderLookup.Provider p = VanillaRegistries.createLookup();

@@ -223,16 +223,38 @@ public final class NativeLibraries1201 {
             boolean library = true;
             for (LegacyModDecl m : jar.mods) library &= table().containsKey(m.legacyId.toLowerCase(Locale.ROOT));
             if (!library) continue;
-            // the first three package segments of every class (software/bernie/geckolib/, software/bernie/example/)
+            // the first three package segments of every class (software/bernie/geckolib/, software/bernie/example/), and of every class of a jar the
+            // library carries inside itself (its META-INF/jarjar: a math or parser library it was built against). The table's rows for callers of the
+            // native library's copy of such a class must not rename the fallback's own copy (its overrides of the bundled class then override nothing).
             try (ZipFile zip = new ZipFile(jar.existing().toFile())) {
                 for (var en = zip.entries(); en.hasMoreElements();) {
-                    String n = en.nextElement().getName();
+                    ZipEntry ze = en.nextElement();
+                    String n = ze.getName();
+                    if (n.startsWith("META-INF/jarjar/") && n.endsWith(".jar")) {
+                        roots.addAll(classRoots(zip, ze));
+                        continue;
+                    }
                     if (!n.endsWith(".class") || n.startsWith("META-INF/")) continue;
                     String[] parts = n.split("/");
                     if (parts.length >= 4) roots.add(parts[0] + "/" + parts[1] + "/" + parts[2] + "/");
                 }
             } catch (IOException | RuntimeException e) {
                 // an unreadable jar is FML's to report
+            }
+        }
+        return roots;
+    }
+
+    /** The first three package segments of every class of a nested plain jar; none for a nested mod (mods.toml: a library of its own, loaded by FML). */
+    static Set<String> classRoots(ZipFile zip, ZipEntry nested) throws IOException {
+        Set<String> roots = new java.util.TreeSet<>();
+        try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(zip.getInputStream(nested))) {
+            for (ZipEntry n; (n = in.getNextEntry()) != null;) {
+                String name = n.getName();
+                if (name.equals("META-INF/mods.toml") || name.equals("META-INF/neoforge.mods.toml")) return Set.of();
+                if (!name.endsWith(".class") || name.startsWith("META-INF/")) continue;
+                String[] parts = name.split("/");
+                if (parts.length >= 4) roots.add(parts[0] + "/" + parts[1] + "/" + parts[2] + "/");
             }
         }
         return roots;

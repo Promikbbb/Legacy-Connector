@@ -39,15 +39,19 @@ public final class Geometries1192 {
                 Set<Pair<String, String>> missingTextureErrors);
     }
 
-    /** The 1.21.1 {@code bake} of a mod's geometry: its own Forge 43 {@code bake}, with this baker as the one its bakery calls reach. */
-    public static BakedModel bake(Object self, IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> spriteGetter,
+    /**
+     * The 1.21.1 {@code bake} of a mod's geometry: its own Forge 43 {@code bake}, with this baker as the one its bakery calls reach. The context is
+     * typed Object: the generated method passes NeoForge parameter types as Object (Mc1201Migration.viaInterface).
+     */
+    public static BakedModel bake(Object self, Object context, ModelBaker baker, Function<Material, TextureAtlasSprite> spriteGetter,
             ModelState state, ItemOverrides overrides) {
-        return Bakery1192.with(baker, () -> ((Bake) self).bake(context, null, spriteGetter, state, overrides, location(context)));
+        IGeometryBakingContext ctx = (IGeometryBakingContext) context;
+        return Bakery1192.with(baker, () -> ((Bake) self).bake(ctx, null, spriteGetter, state, overrides, location(ctx)));
     }
 
-    /** The 1.21.1 {@code resolveParents} of a mod's geometry: its own {@code getMaterials}, which asked the getter for the parents. */
-    public static void resolveParents(Object self, Function<ResourceLocation, UnbakedModel> modelGetter, IGeometryBakingContext context) {
-        ((Materials) self).getMaterials(context, modelGetter, new HashSet<>());
+    /** The 1.21.1 {@code resolveParents} of a mod's geometry: its own {@code getMaterials}, which asked the getter for the parents (context as Object, see above). */
+    public static void resolveParents(Object self, Function<ResourceLocation, UnbakedModel> modelGetter, Object context) {
+        ((Materials) self).getMaterials((IGeometryBakingContext) context, modelGetter, new HashSet<>());
     }
 
     /** {@code geometry.bake(context, bakery, sprites, state, overrides, location)} on any geometry. */

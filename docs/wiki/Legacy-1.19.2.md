@@ -110,6 +110,7 @@ only symbols of other mods or libraries are missing.
 | Stage 0 (detection, chain, SRG overlay) | 251 | 38 | 6 | **44** (11.6%) | 5,195 / 2,138 |
 | Stage 1 (tables, SRG-id detection) | 324 | 45 | 11 | **56** (14.8%) | 4,215 / 879 |
 | Stages 1 to 4 merged (stand-ins, client, data and worldgen; 2026-12-14) | 324 | 77 | 56 | **133** (35.1%) | |
+| Later 1.19.2 work merged (2026-12-16, before ATM 8 batch 1) | - | 102 | 90 | **192** (50.7%) | |
 
 The most frequent symbols still unresolved after the merge (jars): `ItemRenderer.renderStatic` (55), `TextureAtlasStitchEvent.Pre` (55),
 `CraftingContainer(menu, w, h)` (44), `SoundEvents.UI_BUTTON_CLICK` (41), `BuiltinRegistries` (39), `NbtUtils.readBlockState(CompoundTag)` (31),
@@ -117,6 +118,12 @@ The most frequent symbols still unresolved after the merge (jars): `ItemRenderer
 added), `RegisterShadersEvent.getResourceManager`, `DataResult.error(String)`, `UnbakedModel.bake/resolveParents`, `RenderLevelLastEvent`,
 `LivingSpawnEvent.CheckSpawn`. The estimate's sample (the most downloaded 1.19.2 mods, not ATM 8) is in
 [Legacy-1.19.2-Estimate](Legacy-1.19.2-Estimate.md).
+
+On 2026-12-16 (192 jars) the most frequent were `TextureAtlasStitchedEvent$Pre` (55, now the 1.18.2 layer's stand-in), `ItemRenderer.renderStatic`
+(55), the geometry `bake`/`resolveParents` bridge (32, fixed: the helper took a typed context the bridge passes as `Object`), `Font.drawInBatch`
+(30/23/19), `RegisterShadersEvent.getResourceManager` (21), `Level(...)` (12) and `RenderSystem.setProjectionMatrix` (10). The class audit
+(`tools/dev/LinkAudit.java`) lists the abstract methods 1.21.1 adds that legacy subclasses leave out: `GuiEventListener.isFocused/setFocused` (97
+classes), `BonemealableBlock.isValidBonemealTarget(LevelReader...)` (79), `FlowingFluid.canConvertToSource(Level)` (29), `CraftingRecipe.category` (22).
 
 ## Testing
 
@@ -128,4 +135,17 @@ added), `RegisterShadersEvent.getResourceManager`, `DataResult.error(String)`, `
   jar; FastLeafDecay and Clumps are left out as engine patches. None of them adds blocks or items, so this shows loading, mixin registration and the
   lifecycle, not content. SuperMartijn642's Core Lib stops the launch in its constructor (`CreativeModeTab(String)`, stage 2) and takes Additional
   Lanterns with it.
+- Whole-pack server run (2026-12-16, `tools/dev/corpus_run_1201.py <ATM 8 jars> --pack --originals --pack-files <pack config, defaultconfigs and
+  scripts>`, plus native ModernFix, FerriteCore, C2ME and Clumps): 376 jars, 293 measured; the second start reached "Done" with 280 loading, 8
+  failing only because the script mod failed to start (its script-defined blocks came from a constructor 1.21.1 lacks, since fixed) and 5 skipped
+  (written for a language loader that has no NeoForge 1.21.1 build). Problems the run showed and their fixes: `IForgeRegistry.containsKey` answered
+  true for every unknown item or block id (a defaulted registry answers its default), so a mod that registers a block item only for ids the item
+  registry lacks registered none; `com.mojang.bridge.game.Language` (removed in 1.19.3) stopped a mod's deferred setup, and its triggers and addons
+  went with it; custom advancement triggers that read `EntityPredicate.Composite.fromJson` threw. Recipes that name a missing mod's items are the run
+  leaving a library out after its dependents failed, not a translation defect.
+- After those fixes and three more (a mod subclass of block `Properties` calling the 1.19.2 constructor as its super constructor, features
+  registered in code given as direct holders so the biomes built from them could not be written as data, legacy painting sizes in pixels), the
+  fourth run (2026-12-16) starts all 293 measured mods in one launch: 289 load, none fails, 4 skipped (language loader); no recipe, advancement,
+  tag or biome errors are left. What remains in the log: the pack's scripts asking for a registry 1.21.1 no longer has as a static one
+  (enchantments), and a mod reading vanilla enchantments by id at config time.
 - Nothing has been played in a game client.

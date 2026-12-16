@@ -15,7 +15,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  * Forward stages B and C: until 1.19.2 a mod's biome source handed its possible biomes to {@code BiomeSource}'s constructor ({@code super(stream)} or
  * {@code super(list)}); 1.19.3 kept only the no-argument constructor and asks the source for them through {@code collectPossibleBiomes()}. A direct
  * subclass of {@code BiomeSource} calling the old constructor calls the new one, keeps the biomes in a field of its own, and gets
- * {@code collectPossibleBiomes()} answering them (unless it declares that method itself).
+ * {@code collectPossibleBiomes()} answering them (unless it declares that method itself). Forge 1.19.2's lazy {@code super(supplier)} is read on first use.
  */
 final class BiomeSourceSuper1192Pass {
     static final String BIOME_SOURCE = "net/minecraft/world/level/biome/BiomeSource";
@@ -23,6 +23,8 @@ final class BiomeSourceSuper1192Pass {
     private static final String FIELD = "legacyconnector$possibleBiomes";
     private static final String STREAM_CTOR = "(Ljava/util/stream/Stream;)V";
     private static final String LIST_CTOR = "(Ljava/util/List;)V";
+    /** Forge 1.19.2's lazy constructor: the biomes are asked for once the registries exist. */
+    private static final String SUPPLIER_CTOR = "(Ljava/util/function/Supplier;)V";
 
     private BiomeSourceSuper1192Pass() {}
 
@@ -35,7 +37,7 @@ final class BiomeSourceSuper1192Pass {
             for (AbstractInsnNode insn = m.instructions.getFirst(); insn != null; ) {
                 AbstractInsnNode next = insn.getNext();
                 if (insn instanceof MethodInsnNode c && c.getOpcode() == Opcodes.INVOKESPECIAL && c.owner.equals(BIOME_SOURCE) && c.name.equals("<init>")
-                        && (c.desc.equals(STREAM_CTOR) || c.desc.equals(LIST_CTOR))) {
+                        && (c.desc.equals(STREAM_CTOR) || c.desc.equals(LIST_CTOR) || c.desc.equals(SUPPLIER_CTOR))) {
                     int tmp = m.maxLocals++;
                     InsnList before = new InsnList();
                     before.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HELPER, "biomes", "(Ljava/lang/Object;)Ljava/util/List;", false));

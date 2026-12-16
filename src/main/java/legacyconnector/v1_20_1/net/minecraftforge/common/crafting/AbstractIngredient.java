@@ -110,6 +110,20 @@ public abstract class AbstractIngredient extends Ingredient {
             }
         }
 
+        /**
+         * The values a 1.20.1 ingredient subclass was built with, as its {@code values} field read on 1.20.1: an {@code AbstractIngredient}'s own list, the
+         * real field of a direct subclass made custom by {@link #adopt}; null for any other ingredient.
+         */
+        public static Ingredient.Value[] legacyValuesOf(Ingredient ingredient) {
+            if (ingredient instanceof AbstractIngredient a) return a.values.toArray(new Ingredient.Value[0]);
+            if (ingredient == null || ingredient.getClass() == Ingredient.class || VALUES == null) return null;
+            try {
+                return (Ingredient.Value[]) VALUES.get(ingredient);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return null;
+            }
+        }
+
         private Ingredient.Value[] ownerValues() {
             try {
                 return VALUES == null ? new Ingredient.Value[0] : (Ingredient.Value[]) VALUES.get(owner);

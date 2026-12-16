@@ -28,7 +28,9 @@ final class PrivateAccess1201 {
             for (MethodNode m : n.methods) {
                 if (m.instructions == null) continue;
                 for (AbstractInsnNode in : m.instructions) {
-                    if (in instanceof FieldInsnNode f && f.owner.startsWith("net/minecraft/") && !own.contains(f.owner)) {
+                    // a field of a game class read through a class of the jar that inherits it (a minecart subclass's this.lerpSteps) counts as well
+                    if (in instanceof FieldInsnNode f && (f.owner.startsWith("net/minecraft/") && !own.contains(f.owner)
+                            || own.contains(f.owner) && !h.declaredByModOrPeer(f.owner, f.name, f.desc))) {
                         String declaring = declaring(h, f.owner, f.name + ":" + f.desc, true);
                         if (declaring == null) continue;
                         McMembers1201.Members hidden = McMembers1201.hidden(declaring);

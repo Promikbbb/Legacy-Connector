@@ -62,4 +62,14 @@ class RegistryHandleIdentityTest {
         assertNotSame(ForgeRegistries.BLOCKS, ForgeRegistryWrapper.of(other));
         assertSame(other, ForgeRegistryWrapper.of(other).mcc$registry());
     }
+
+    @Test
+    void anUnknownIdIsNotInADefaultedRegistry() {
+        // the item and block registries answer an unknown id with air; Forge's containsKey said false (mods register block items for the ids it lacks)
+        var unknown = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("legacytest", "no_such_entry");
+        org.junit.jupiter.api.Assertions.assertFalse(ForgeRegistries.ITEMS.containsKey(unknown));
+        org.junit.jupiter.api.Assertions.assertFalse(ForgeRegistries.BLOCKS.containsKey(unknown));
+        org.junit.jupiter.api.Assertions.assertTrue(ForgeRegistries.ITEMS.containsKey(net.minecraft.resources.ResourceLocation.withDefaultNamespace("stone")));
+        org.junit.jupiter.api.Assertions.assertTrue(ForgeRegistries.ITEMS.containsKey(net.minecraft.resources.ResourceLocation.withDefaultNamespace("air")));
+    }
 }

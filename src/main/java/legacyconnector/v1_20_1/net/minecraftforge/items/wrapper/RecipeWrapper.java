@@ -6,10 +6,16 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
 /** Forge 1.20.1's {@code RecipeWrapper}: a modifiable handler seen as a recipe input and as a {@code Container} (mods cast it to one) (NeoForge's wrapper takes a plain {@code IItemHandler}). */
 public class RecipeWrapper extends net.neoforged.neoforge.items.wrapper.RecipeWrapper implements net.minecraft.world.Container {
     protected final IItemHandlerModifiable handler;
+    /**
+     * Forge's own field: {@code inv}, typed as the modifiable handler (NeoForge's wrapper has an {@code inv} typed {@code IItemHandler}, which this one
+     * hides). Subclasses read {@code this.inv} with Forge's type, which resolves here.
+     */
+    protected final IItemHandlerModifiable inv;
 
     public RecipeWrapper(IItemHandlerModifiable inv) {
         super(inv);
         this.handler = inv;
+        this.inv = inv;
     }
 
     public int getContainerSize() {

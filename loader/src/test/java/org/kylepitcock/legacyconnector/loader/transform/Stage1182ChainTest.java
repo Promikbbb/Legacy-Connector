@@ -79,6 +79,75 @@ class Stage1182ChainTest {
         assertEquals("net/minecraftforge/event/world/BlockEvent", current.olderForgeClass("net/minecraftforge/event/world/BlockEvent"));
     }
 
+    /** ATM7 run 99: 1.18.2's ServerLevel.getStructureManager() (templates) keeps its name; 1.19's structureManager() is the structure start manager. */
+    @Test
+    void theTemplateManagerGetterKeepsItsName() {
+        String key = "net/minecraft/server/level/ServerLevel.getStructureManager()Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructureManager;";
+        for (String source : List.of("1.18.2", "1.17.1", "1.16.5")) {
+            String renamed = Mc1201Tables.forSource(source).members.get(key);
+            assertTrue(renamed == null || renamed.equals("getStructureManager"), source + ": " + renamed);
+        }
+    }
+
+    /** ATM7 run 100: an accessor for 1.18.2's WorldGenRegion.structureFeatureManager (1.19: structureManager) named no field. */
+    @Test
+    void theWorldGenRegionStructureFieldFollowsItsRename() {
+        Mc1201Tables t = Mc1201Tables.forSource("1.18.2");
+        assertEquals("structureManager", t.renamedMember("net/minecraft/server/level/WorldGenRegion", "structureFeatureManager", ":Lnet/minecraft/world/level/StructureFeatureManager;"));
+        assertEquals("structureManager", t.renamedMember("net/minecraft/server/level/WorldGenRegion", "structureFeatureManager", ":Lnet/minecraft/world/level/StructureManager;"));
+        // run 101: the accessor gives the name only (@Accessor("structureFeatureManager"))
+        assertEquals("structureManager", t.renamedMember("net/minecraft/server/level/WorldGenRegion", "structureFeatureManager", "*"));
+    }
+
+    /** ATM7 run 105: Structure Gel's placement implemented 1.18.2's interface StructurePlacement, an abstract class since 1.19. */
+    @Test
+    void aClassImplementingAnInterfaceThatBecameAClassExtendsItsAdapter() {
+        String sp = "net/minecraft/world/level/levelgen/structure/placement/StructurePlacement";
+        String adapter = "org/kylepitcock/legacyconnector/v1_18_2/world/structure/LegacyStructurePlacement1182";
+        assertEquals(adapter, StageInterfaces.adaptersOf("1.18.2").get(sp));
+        assertTrue(StageInterfaces.classesOf("1.18.2").contains(sp), "the first column alone is the class");
+        ClassNode node = new ClassNode();
+        node.version = Opcodes.V17;
+        node.access = Opcodes.ACC_PUBLIC;
+        node.name = "mod/GelPlacement";
+        node.superName = "java/lang/Object";
+        node.interfaces = new java.util.ArrayList<>(List.of(sp));
+        org.objectweb.asm.tree.MethodNode init = new org.objectweb.asm.tree.MethodNode(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.instructions.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
+        init.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false));
+        init.instructions.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.NEW, "java/lang/Object"));
+        init.instructions.add(new org.objectweb.asm.tree.InsnNode(Opcodes.DUP));
+        init.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false));
+        init.instructions.add(new org.objectweb.asm.tree.InsnNode(Opcodes.POP));
+        init.instructions.add(new org.objectweb.asm.tree.InsnNode(Opcodes.RETURN));
+        node.methods.add(init);
+        StageInterfaces.apply(node, "1.18.2");
+        assertEquals(adapter, node.superName);
+        assertFalse(node.interfaces.contains(sp), "no longer an interface of it");
+        assertEquals(adapter, ((MethodInsnNode) init.instructions.get(1)).owner, "super() goes to the adapter");
+        assertEquals("java/lang/Object", ((MethodInsnNode) init.instructions.get(4)).owner, "new Object() stays");
+    }
+
+    /** ATM7 run 103: an access transformer line opening a field 1.19 renamed opens the renamed field (the mod reads it directly). */
+    @Test
+    void anAccessTransformerLineFollowsTheRenames() {
+        Forge1201Transformer older = transformer(LegacyVersion.V1_18_2);
+        assertEquals("public net.minecraft.server.level.WorldGenRegion structureManager # structureFeatureManager",
+                older.renamedAtMember("public net.minecraft.server.level.WorldGenRegion structureFeatureManager # structureFeatureManager"));
+        // a class line and an unrenamed member stay as they are
+        assertEquals("public net.minecraft.server.level.WorldGenRegion", older.renamedAtMember("public net.minecraft.server.level.WorldGenRegion"));
+        assertEquals("public net.minecraft.server.level.WorldGenRegion level", older.renamedAtMember("public net.minecraft.server.level.WorldGenRegion level"));
+        assertTrue(older.accessTransformer("public net.minecraft.server.level.WorldGenRegion structureFeatureManager\n").contains("WorldGenRegion structureManager"));
+    }
+
+    /** ATM7 run 101: 1.18.2's ServerLevel.structureFeatureManager() is structureManager() since 1.19 (Structure Gel's lake hook). */
+    @Test
+    void theStructureFeatureManagerGetterIsStructureManager() {
+        Mc1201Tables t = Mc1201Tables.forSource("1.18.2");
+        assertEquals("structureManager", t.renamedMember("net/minecraft/server/level/ServerLevel", "structureFeatureManager", "()Lnet/minecraft/world/level/StructureFeatureManager;"));
+        assertEquals("structureManager", t.renamedMember("net/minecraft/server/level/ServerLevel", "structureFeatureManager", "()Lnet/minecraft/world/level/StructureManager;"));
+    }
+
     @Test
     void forgeMemberRowsTakeProvenanceAndCompose() {
         Map<String, String> chain = Forge1201Transformer.forgeMembers("1.18.2");
@@ -210,6 +279,60 @@ class Stage1182ChainTest {
     }
 
     @Test
+    void aModsOwnTagEntryKindExtendsTheLayersTagEntry() {
+        // ATM7: a library's own Tag.Entry kind (a "namespace" entry other mods' tag files use) must reach the 1.21.1 tag loader as a TagEntry
+        String standIn = "org/kylepitcock/legacyconnector/v1_18_2/migrate/LegacyTagEntry1182";
+        assertEquals(standIn, StageInterfaces.adaptersOf("1.18.2").get("net/minecraft/tags/TagEntry"));
+        assertEquals(standIn, StageInterfaces.adaptersOf("1.17.1").get("net/minecraft/tags/TagEntry"));
+        ClassNode node = new ClassNode();
+        node.version = Opcodes.V17;
+        node.access = Opcodes.ACC_PUBLIC;
+        node.name = "mod/NamespaceEntry";
+        node.superName = "java/lang/Object";
+        node.interfaces = new java.util.ArrayList<>(java.util.List.of("net/minecraft/tags/TagEntry"));
+        MethodNode init = new MethodNode(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        // super(); this.lock = new Object();
+        init.instructions.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
+        MethodInsnNode superCall = new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.instructions.add(superCall);
+        init.instructions.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
+        init.instructions.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.NEW, "java/lang/Object"));
+        init.instructions.add(new InsnNode(Opcodes.DUP));
+        MethodInsnNode newObject = new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.instructions.add(newObject);
+        init.instructions.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.PUTFIELD, "mod/NamespaceEntry", "lock", "Ljava/lang/Object;"));
+        init.instructions.add(new InsnNode(Opcodes.RETURN));
+        node.methods.add(init);
+
+        assertTrue(StageInterfaces.apply(node, "1.18.2") >= 2); // adopt (1) + the dropped interface (1)
+        assertEquals(standIn, node.superName);
+        assertTrue(node.interfaces.isEmpty());
+        assertEquals(standIn, superCall.owner, "super() goes to the stand-in");
+        assertEquals("java/lang/Object", newObject.owner, "a new Object() stays");
+
+        // an interface extending Tag.Entry, or a class with a super class of its own, only drops it (as before)
+        ClassNode itf = new ClassNode();
+        itf.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT;
+        itf.name = "mod/EntryKind";
+        itf.superName = "java/lang/Object";
+        itf.interfaces = new java.util.ArrayList<>(java.util.List.of("net/minecraft/tags/TagEntry"));
+        StageInterfaces.apply(itf, "1.18.2");
+        assertEquals("java/lang/Object", itf.superName);
+        assertTrue(itf.interfaces.isEmpty());
+        ClassNode sub = new ClassNode();
+        sub.access = Opcodes.ACC_PUBLIC;
+        sub.name = "mod/SubEntry";
+        sub.superName = "mod/Base";
+        sub.interfaces = new java.util.ArrayList<>(java.util.List.of("net/minecraft/tags/TagEntry"));
+        StageInterfaces.apply(sub, "1.18.2");
+        assertEquals("mod/Base", sub.superName);
+
+        // the entry's tag lookup hands out 1.18.2 Tags: the stand-in of stage A2's row
+        assertEquals("org/kylepitcock/legacyconnector/v1_17_1/migrate/Tag1171", Mc1201Tables.forSource("1.18.2").classes.get("net/minecraft/tags/Tag"));
+        assertEquals("org/kylepitcock/legacyconnector/v1_17_1/migrate/Tag1171", Mc1201Tables.forSource("1.17.1").classes.get("net/minecraft/tags/Tag"));
+    }
+
+    @Test
     void tagBuilderIsTheLoadersEntryList() {
         // ATM7 run 73: 1.18.2's Tag.Builder is the loader's List<EntryWithSource> (TagBuilder1182), its BuilderEntry is EntryWithSource
         Mc1201Tables t = Mc1201Tables.forSource("1.18.2");
@@ -243,6 +366,15 @@ class Stage1182ChainTest {
         assertEquals("MENU_TYPES", chain.get("net/minecraftforge/registries/ForgeRegistries$Keys.CONTAINER_TYPES"));
         assertEquals("java/lang/Object", Forge1201Transformer.forgeClasses("1.18.2").get("net/minecraftforge/registries/IForgeRegistryEntry"));
         assertEquals("java/lang/Object", Forge1201Transformer.forgeClasses("1.18.2").get("net/minecraftforge/registries/ForgeRegistryEntry"));
+    }
+
+    @Test
+    void forgeMembersChainIntoDescriptorQualifiedRenames() {
+        // 1.17.1 renames EntityViewRenderEvent$CameraSetup.getRenderPartialTicks -> getPartialTicks (no descriptor),
+        // then 1.18.2 renames getPartialTicks()D -> getPartialTick (descriptor-qualified): 1.16.5/1.17.1 must compose to getPartialTick
+        Map<String, String> chain1165 = Forge1201Transformer.forgeMembers("1.16.5");
+        assertEquals("getPartialTick", chain1165.get("net/minecraftforge/client/event/EntityViewRenderEvent$CameraSetup.getRenderPartialTicks()D"));
+        assertEquals("getPartialTick", chain1165.get("net/minecraftforge/client/event/GuiScreenEvent$DrawScreenEvent$Pre.getRenderPartialTicks()F"));
     }
 
     @Test

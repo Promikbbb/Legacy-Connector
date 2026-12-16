@@ -1,0 +1,34 @@
+# Methods 1.21.1 declares abstract (or no longer implements in the game class a mod extends) that a 1.20.1 class never wrote (Mc1201Migration.addDefaults).
+# owner TAB name TAB descriptor TAB static helper (receiver as Object, then the parameters) TAB requires (name+desc the class must have, or -)
+# Applied to concrete classes only, when no ancestor below the owner implements the method. A class that has the method's 1.20.1 form gets an
+# mc-bridges.tsv bridge instead (getMapData(String), setRecipeUsed(Recipe), ...): never list the same method in both files.
+# --- fake levels (structure previews, ponder scenes, multiblock renderers): what a 1.20.1 world was like
+net/minecraft/world/level/Level	tickRateManager	()Lnet/minecraft/world/TickRateManager;	AbstractGaps1201.tickRateManager	-
+net/minecraft/world/level/Level	potionBrewing	()Lnet/minecraft/world/item/alchemy/PotionBrewing;	AbstractGaps1201.potionBrewing	-
+net/minecraft/world/level/Level	getDayTimeFraction	()F	AbstractGaps1201.getDayTimeFraction	-
+net/minecraft/world/level/Level	setDayTimeFraction	(F)V	AbstractGaps1201.setDayTimeFraction	-
+net/minecraft/world/level/Level	getDayTimePerTick	()F	AbstractGaps1201.getDayTimePerTick	-
+net/minecraft/world/level/Level	setDayTimePerTick	(F)V	AbstractGaps1201.setDayTimePerTick	-
+net/minecraft/world/level/storage/ServerLevelData	getDayTimeFraction	()F	AbstractGaps1201.getDayTimeFraction	-
+net/minecraft/world/level/storage/ServerLevelData	setDayTimeFraction	(F)V	AbstractGaps1201.setDayTimeFraction	-
+net/minecraft/world/level/storage/ServerLevelData	getDayTimePerTick	()F	AbstractGaps1201.getDayTimePerTick	-
+net/minecraft/world/level/storage/ServerLevelData	setDayTimePerTick	(F)V	AbstractGaps1201.setDayTimePerTick	-
+# --- level data: 1.20.1 kept the spawn as three coordinates (getXSpawn...); setSpawn was a default method over the setters
+net/minecraft/world/level/storage/LevelData	getSpawnPos	()Lnet/minecraft/core/BlockPos;	AbstractGaps1201.getSpawnPos	getXSpawn()I
+net/minecraft/world/level/storage/WritableLevelData	setSpawn	(Lnet/minecraft/core/BlockPos;F)V	AbstractGaps1201.setSpawn	setXSpawn(I)V
+# --- entities and items: the concrete 1.20.1 method of the game class
+net/minecraft/world/entity/animal/Animal	isFood	(Lnet/minecraft/world/item/ItemStack;)Z	AbstractGaps1201.isFood	-
+net/minecraft/world/item/ProjectileWeaponItem	shootProjectile	(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/projectile/Projectile;IFFFLnet/minecraft/world/entity/LivingEntity;)V	AbstractGaps1201.shootProjectile	-
+net/minecraft/world/entity/decoration/HangingEntity	defineSynchedData	(Lnet/minecraft/network/syncher/SynchedEntityData$Builder;)V	AbstractGaps1201.defineSynchedData	-
+net/minecraft/world/entity/decoration/HangingEntity	calculateBoundingBox	(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Lnet/minecraft/world/phys/AABB;	AbstractGaps1201.calculateBoundingBox	-
+net/minecraft/world/ticks/ContainerSingleItem	getTheItem	()Lnet/minecraft/world/item/ItemStack;	AbstractGaps1201.getTheItem	getItem(I)Lnet/minecraft/world/item/ItemStack;
+net/minecraft/world/ticks/ContainerSingleItem	setTheItem	(Lnet/minecraft/world/item/ItemStack;)V	AbstractGaps1201.setTheItem	setItem(ILnet/minecraft/world/item/ItemStack;)V
+# --- interfaces that gained methods
+net/minecraft/core/Holder	is	(Lnet/minecraft/core/Holder;)Z	AbstractGaps1201.holderIs	-
+net/minecraft/network/chat/ComponentContents	type	()Lnet/minecraft/network/chat/ComponentContents$Type;	AbstractGaps1201.contentsType	-
+net/minecraft/world/level/block/SkullBlock$Type	getSerializedName	()Ljava/lang/String;	AbstractGaps1201.skullTypeName	-
+# --- client: NeoForge's model baker extension (a mod's own ModelBaker wrapper; 1.20.1 Forge had bake(location, state, sprites) and the texture getter only)
+net/neoforged/neoforge/client/extensions/IModelBakerExtension	getTopLevelModel	(Lnet/minecraft/client/resources/model/ModelResourceLocation;)Lnet/minecraft/client/resources/model/UnbakedModel;	ModelBakerDefaults1201.getTopLevelModel	-
+net/neoforged/neoforge/client/extensions/IModelBakerExtension	bake	(Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/client/resources/model/ModelState;Ljava/util/function/Function;)Lnet/minecraft/client/resources/model/BakedModel;	ModelBakerDefaults1201.bake	-
+net/neoforged/neoforge/client/extensions/IModelBakerExtension	bakeUncached	(Lnet/minecraft/client/resources/model/UnbakedModel;Lnet/minecraft/client/resources/model/ModelState;Ljava/util/function/Function;)Lnet/minecraft/client/resources/model/BakedModel;	ModelBakerDefaults1201.bakeUncached	-
+net/neoforged/neoforge/client/extensions/IModelBakerExtension	getModelTextureGetter	()Ljava/util/function/Function;	ModelBakerDefaults1201.getModelTextureGetter	-

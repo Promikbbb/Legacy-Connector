@@ -18,10 +18,8 @@ import org.slf4j.LoggerFactory;
  * reported a loading error; this class reads it at the next start and the locator leaves those jars out, so a pack with one broken
  * mod starts instead of crashing on every launch.
  *
- * <p>An entry applies to the jar it was written for (file name, size and modification time) under the Legacy Connector build that wrote it:
- * a new version of the mod or of the layer gets a new try, at the cost of at most one bad launch per update (a mod that still fails is listed
- * again). Rows written by another build, or by a build that did not stamp them, are dropped from the file when it is read. Deleting the file,
- * or {@code quarantine.enabled=false}, tries everything again.
+ * <p>Off by default ({@code quarantine.enabled=false}); set {@code quarantine.enabled=true} in {@code config/legacyconnector.properties}
+ * to skip jars that failed the previous launch. Deleting the file, or leaving {@code quarantine.enabled=false}, tries everything again.
  *
  * <p>Format: {@code fmlId TAB jar file name TAB jar size TAB jar modified (ms) TAB loader build id TAB reason}. The run time copies the four
  * jar columns from {@link #LOADED_FILE}, which {@link #writeLoaded} writes at every start; this class is the reader of the same format.
@@ -36,7 +34,7 @@ public final class Quarantine {
     private Quarantine() {}
 
     public static boolean enabled(Path modsDir) {
-        return !"false".equalsIgnoreCase(LibraryBridges.readConfig(modsDir).getProperty("quarantine.enabled", "true").trim());
+        return "true".equalsIgnoreCase(LibraryBridges.readConfig(modsDir).getProperty("quarantine.enabled", "false").trim());
     }
 
     /**

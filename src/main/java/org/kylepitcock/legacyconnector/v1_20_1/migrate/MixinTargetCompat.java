@@ -290,4 +290,15 @@ public final class MixinTargetCompat {
     public static Object floatToDoubleBox(Object value) {
         return value instanceof Number n ? (Object) n.doubleValue() : null;
     }
+
+    /**
+     * {@code ModelBakery.bakeModels(BiFunction<ResourceLocation, Material, TextureAtlasSprite>)} (1.20.1) takes a {@code TextureGetter} in 1.21.1, which is
+     * keyed by a {@code ModelResourceLocation}: the old function over it (a mod's model location as a standalone model location; the vanilla getter uses it
+     * only to name the model in its missing-texture warning). Balm resolves the models its mods asked it to bake at the end of {@code bakeModels}.
+     */
+    public static java.util.function.BiFunction<net.minecraft.resources.ResourceLocation, net.minecraft.client.resources.model.Material,
+            net.minecraft.client.renderer.texture.TextureAtlasSprite> spriteFunction(net.minecraft.client.resources.model.ModelBakery.TextureGetter getter) {
+        return getter == null ? null : (location, material) -> getter.get(
+                net.minecraft.client.resources.model.ModelResourceLocation.standalone(location), material);
+    }
 }

@@ -291,6 +291,9 @@ public final class LegacyConfig {
             permissions.native.enabled = true
             # Better Combat data for legacy swords, axes and pickaxes (weapon_attributes files naming Better Combat's presets; inert without it).
             compat.betterCombatWeapons = true
+            # Automatically quarantine translated 1.16.5-1.20.1 mods that fail during loading into .legacyconnector/quarantine.tsv so the next launch skips them.
+            # Off by default; set to true to skip broken mods automatically on subsequent launches.
+            quarantine.enabled = false
             """;
     private static Properties values;
     private static volatile long modAliasRevision;
@@ -902,5 +905,13 @@ public final class LegacyConfig {
      */
     public static boolean perfAsyncBiomeSample() {
         return bool("perf.asyncBiomeSample", true);
+    }
+
+    /**
+     * {@code quarantine.enabled}: when true, translated 1.16.5-1.20.1 mods that fail during loading are written to
+     * {@code .legacyconnector/quarantine.tsv} and skipped on the next launch. Off by default.
+     */
+    public static boolean quarantineEnabled() {
+        return bool("quarantine.enabled", false);
     }
 }

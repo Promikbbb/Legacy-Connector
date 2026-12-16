@@ -350,4 +350,48 @@ class LegacyItemStackNbt1201Test {
         assertEquals(4, sword.getDamageValue());
         assertEquals(1, sword.get(DataComponents.CUSTOM_DATA).copyTag().getInt("level"));
     }
+
+    /** 1.20.1 gave every damageable stack a tag ({Damage:0}): getTag is not null, and reading it leaves the stack as it was (it still stacks). */
+    @Test
+    void aFreshDamageableStackHasATagThatAReadDoesNotAdd() {
+        ItemStack flask = new ItemStack(Items.IRON_SWORD);
+        assertTrue(ItemStackNbt.hasTag(flask));
+        CompoundTag tag = ItemStackNbt.getTag(flask);
+        assertNotNull(tag);
+        assertEquals(0, tag.getInt("Damage"));
+        assertTrue(tag.contains("Damage"));
+        assertTrue(tag.getList("effects", 10).isEmpty());
+        assertNull(flask.get(DataComponents.CUSTOM_DATA));
+        assertTrue(ItemStack.isSameItemSameComponents(flask, new ItemStack(Items.IRON_SWORD)));
+    }
+
+    /** A write of the mod's own key through that tag lands in the stack, and later writes through the same tag too, as into the 1.20.1 tag. */
+    @Test
+    void aWriteThroughTheDamageableStacksTagSticks() {
+        ItemStack flask = new ItemStack(Items.IRON_SWORD);
+        CompoundTag tag = ItemStackNbt.getTag(flask);
+        tag.putString("owner", "a");
+        assertNotNull(flask.get(DataComponents.CUSTOM_DATA));
+        tag.putInt("uses", 3);
+        assertEquals("a", ItemStackNbt.getTag(flask).getString("owner"));
+        assertEquals(3, ItemStackNbt.getTag(flask).getInt("uses"));
+        tag.putInt("Damage", 5);
+        assertEquals(5, flask.getDamageValue());
+        assertFalse(flask.get(DataComponents.CUSTOM_DATA).copyTag().contains("Damage"));
+    }
+
+    /** A damage write alone goes to the component and adds no custom data. */
+    @Test
+    void aDamageWriteAddsNoCustomData() {
+        ItemStack sword = new ItemStack(Items.IRON_SWORD);
+        ItemStackNbt.getTag(sword).putInt("Damage", 2);
+        assertEquals(2, sword.getDamageValue());
+        assertNull(sword.get(DataComponents.CUSTOM_DATA));
+    }
+
+    @Test
+    void aStackThatIsNotDamageableStillHasNoTag() {
+        assertNull(ItemStackNbt.getTag(new ItemStack(Items.STONE)));
+        assertFalse(ItemStackNbt.hasTag(new ItemStack(Items.STONE)));
+    }
 }

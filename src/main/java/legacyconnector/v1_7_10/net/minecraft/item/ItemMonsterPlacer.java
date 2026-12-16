@@ -65,10 +65,16 @@ public class ItemMonsterPlacer extends Item {
         return mcc$vanilla == null;
     }
 
+    /**
+     * 1.7.10's egg icons do not depend on the damage: the shell, and the spots on later passes. Mods with an egg item of their own borrow
+     * them from the vanilla egg ({@code Items.spawn_egg.getIconFromDamageForRenderPass(theirId, pass)}, LOTR) and tint them; the vanilla
+     * egg looked the id up as a vanilla mob and drew the placeholder (a barrier) for every id no vanilla mob has.
+     */
     @Override
     public legacyconnector.v1_7_10.net.minecraft.util.IIcon getIconFromDamageForRenderPass(int damage, int pass) {
-        if (pass > 0 && mcc$vanilla == null && net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
-            return EGG_ICONS.registerIcon("minecraft:spawn_egg_overlay");
+        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            if (pass > 0) return EGG_ICONS.registerIcon("minecraft:spawn_egg_overlay");
+            if (mcc$vanilla != null) return EGG_ICONS.registerIcon("minecraft:spawn_egg");
         }
         return super.getIconFromDamageForRenderPass(damage, pass);
     }

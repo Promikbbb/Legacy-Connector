@@ -38,6 +38,18 @@ public final class Mc1201Hierarchy {
      */
     private Map<String, org.kylepitcock.legacyconnector.loader.shim.ClassInfo> peers = Map.of();
 
+    private org.kylepitcock.legacyconnector.loader.shim.ShimIndex shim;
+
+    /**
+     * The layer's own classes (the Forge 1.20.1 facades a mod extends, {@code legacyconnector/v1_20_1/net/minecraftforge/...}): their supertypes lead on to
+     * the Minecraft classes the rules are keyed by. Without it a mod item extending Forge's {@code ItemFluidContainer} never reached {@code Item}, and
+     * its read of 1.19.2's {@code Item.category} kept the plain field access.
+     */
+    public Mc1201Hierarchy shim(org.kylepitcock.legacyconnector.loader.shim.ShimIndex shim) {
+        this.shim = shim;
+        return this;
+    }
+
     public Mc1201Hierarchy peers(Map<String, org.kylepitcock.legacyconnector.loader.shim.ClassInfo> peers) {
         this.peers = peers == null ? Map.of() : peers;
         return this;
@@ -200,6 +212,11 @@ public final class Mc1201Hierarchy {
         return false;
     }
 
+    /** A class of the jar being translated (or of the jars added with it), or null. */
+    ClassNode modClass(String name) {
+        return mod.get(name);
+    }
+
     /** Direct supertypes (super class first). */
     public List<String> supers(String name) {
         List<String> out = new ArrayList<>(3);
@@ -222,6 +239,12 @@ public final class Mc1201Hierarchy {
         }
         String standIn = STAND_IN_SUPERS.get(name);
         if (standIn != null) out.add(standIn);
+        var layer = p == null && standIn == null && shim != null ? shim.get(name) : null;
+        if (layer != null) {
+            if (layer.superName != null) out.add(layer.superName);
+            out.addAll(layer.interfaces);
+            return out;
+        }
         if (p == null && standIn == null) {
             // a base class of a native 1.21.1 library (Citadel's AdvancedEntityModel): the Minecraft class above it decides the rules
             var library = NativeClasses1201.info(name);
@@ -436,6 +459,93 @@ public final class Mc1201Hierarchy {
     }
 
     /**
+     * {@link #implementedBelow} for an owner that is a CLASS: only the superclass chain between {@code name} and {@code owner} can implement {@code key}, because
+     * the JVM selects a superclass's (abstract) declaration before any interface default, so the interfaces of the class, known or not, never answer it
+     * (Create's BlueprintEntity implements Forge and API interfaces; counting them as possible implementations left it without the method 1.21.1 made
+     * abstract: AbstractMethodError on the first tick). Null when the superclass chain is not fully known.
+     */
+    public Boolean implementedBelowInClasses(String name, String owner, String key) {
+        List<String> chain = chain(name);
+        if (chain == null) return null;
+        for (int k = 1; k < chain.size(); k++) {
+            String c = chain.get(k);
+            if (c.equals(owner) || c.equals("java/lang/Object")) return false;
+            ClassNode n = mod.get(c);
+            if (n != null) {
+                for (MethodNode m : n.methods) if ((m.name + m.desc).equals(key) && (m.access & Opcodes.ACC_ABSTRACT) == 0) return true;
+            } else if (peers.containsKey(c) && !mc().containsKey(c)) {
+                Integer access = peers.get(c).methods.get(key);
+                if (access != null && (access & Opcodes.ACC_ABSTRACT) == 0) return true;
+            } else if (mc().containsKey(c)) {
+                if (!isSubclassOf(c, owner)) return false;
+                McMembers1201.Members members = McMembers1201.get(c);
+                if (members != null && members.methods().contains(key)) return true;
+            } else {
+                var library = NativeClasses1201.info(c);
+                if (library != null && library.methods().contains(key)) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a supertype of {@code name} (not {@code name} itself) may already implement {@code key} ({@code name+desc}) below the Minecraft type
+     * {@code owner} that declares it abstract: a class of a mod jar (any concrete declaration, bridges the migration added included), of another jar of
+     * the set, of a native library, or a Minecraft/NeoForge class between the two (one that declares the method at all). Unknown types answer true: the
+     * caller must not add the method then. The owner's own (abstract) declaration and everything above it do not count.
+     */
+    /** True when a supertype of {@code name} that is a class of the jar or of the set (not Minecraft's, not a library's) declares {@code key} abstract. */
+    public boolean modSuperDeclaresAbstract(String name, String key) {
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>(supers(name));
+        Set<String> seen = new HashSet<>();
+        while (!todo.isEmpty()) {
+            String s = todo.pop();
+            if (s == null || !seen.add(s) || s.startsWith("java/") || mc().containsKey(s)) continue;
+            ClassNode n = mod.get(s);
+            if (n != null) {
+                for (MethodNode m : n.methods) if ((m.name + m.desc).equals(key) && (m.access & Opcodes.ACC_ABSTRACT) != 0) return true;
+            } else if (peers.containsKey(s)) {
+                Integer access = peers.get(s).methods.get(key);
+                if (access != null && (access & Opcodes.ACC_ABSTRACT) != 0) return true;
+            } else continue;
+            todo.addAll(supers(s));
+        }
+        return false;
+    }
+
+    public boolean implementedBelow(String name, String owner, String key) {
+        Set<String> seen = new HashSet<>();
+        for (String s : supers(name)) if (implementedBelow(s, owner, key, seen)) return true;
+        return false;
+    }
+
+    private boolean implementedBelow(String name, String owner, String key, Set<String> seen) {
+        if (name == null || !seen.add(name) || name.equals(owner) || name.equals("java/lang/Object")) return false;
+        ClassNode n = mod.get(name);
+        if (n != null) {
+            for (MethodNode m : n.methods) if ((m.name + m.desc).equals(key) && (m.access & Opcodes.ACC_ABSTRACT) == 0) return true;
+        } else if (peers.containsKey(name) && !mc().containsKey(name)) {
+            Integer access = peers.get(name).methods.get(key);
+            if (access != null && (access & Opcodes.ACC_ABSTRACT) == 0) return true;
+        } else if (mc().containsKey(name)) {
+            // a game class between the mod class and the owner: only one that is itself a subtype of the owner can implement its method
+            if (!isSubclassOf(name, owner)) return false;
+            McMembers1201.Members members = McMembers1201.get(name);
+            if (members != null && members.methods().contains(key)) return true;
+        } else if (name.startsWith("java/")) {
+            return false;
+        } else {
+            var library = NativeClasses1201.info(name);
+            if (library == null) return !STAND_IN_SUPERS.containsKey(name);
+            if (library.methods().contains(key)) return true;
+            for (String s : library.supers()) if (implementedBelow(s, owner, key, seen)) return true;
+            return false;
+        }
+        for (String s : supers(name)) if (implementedBelow(s, owner, key, seen)) return true;
+        return false;
+    }
+
+    /**
      * Who declares {@code name+desc} first when looking from {@code owner} upwards: a class of the mod, Minecraft's own tree (the method is not
      * in the mod, the rule table decides) or unknown. Walks only mod classes and stops at the first Minecraft class: whether Minecraft itself has
      * the method is the rule table's knowledge.
@@ -474,6 +584,19 @@ public final class Mc1201Hierarchy {
         if (n == null) {
             if (mc().containsKey(owner) || owner.startsWith("java/")) return Origin.MINECRAFT;
             var library = NativeClasses1201.info(owner);
+            // a facade class of the layer (Forge's INBTSerializable that a mod's tank implements): the host side, like Minecraft's; only its supers can
+            // still name a mod class. Without this the answer was UNKNOWN and a call the mod's class inherits from a NeoForge class missed its rule
+            // (a tank component's writeToNBT(CompoundTag): NoSuchMethodError on the first save)
+            var layerClass = library == null && shim != null ? shim.get(owner) : null;
+            if (layerClass != null) {
+                Origin result = Origin.MINECRAFT;
+                for (String s : supers(owner)) {
+                    Origin o = declaredIn(s, name, desc, seen, libraries);
+                    if (o == Origin.MOD) return Origin.MOD;
+                    if (o == Origin.UNKNOWN) result = Origin.UNKNOWN;
+                }
+                return result;
+            }
             if (library == null) return Origin.UNKNOWN;
             // a native library class declares its 1.21.1 signatures: one it has is a real target, anything else is looked for further up
             if (libraries && library.methods().contains(name + desc)) return Origin.MOD;

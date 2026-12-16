@@ -17,6 +17,17 @@ if [ -z "$NOPERF" ] && [ -d run-perfmods ]; then
   # jars whose mandatory dependency is absent (Iris Veil Compat without Veil crashes every client) are skipped with a printed line
   while IFS= read -r j; do [ -f "$j" ] && cp -f "$j" "$GAME_DIR/mods/$(basename "$j")"; done < <(python tools/dev/perfmods_filter.py run-perfmods "$GAME_DIR/mods" | tr -d '\r')
 fi
+# ModernFix's dynamic resources (models loaded when first needed) is on in every test with the perf mods: it cuts the model-loading part of the
+# start, the longest part for a large pack. It is set in this test folder's config only; DYNRES=0 leaves the option as it is.
+if [ -z "$NOPERF" ] && [ "${DYNRES:-1}" != "0" ] && ls "$GAME_DIR"/mods/modernfix-*.jar >/dev/null 2>&1; then
+  mkdir -p "$GAME_DIR/config"
+  mf="$GAME_DIR/config/modernfix-mixins.properties"
+  if [ -f "$mf" ] && grep -q '^mixin.perf.dynamic_resources=' "$mf"; then
+    sed -i 's/^mixin.perf.dynamic_resources=.*/mixin.perf.dynamic_resources=true/' "$mf"
+  else
+    echo 'mixin.perf.dynamic_resources=true' >> "$mf"
+  fi
+fi
 if [ -n "${LEGACYCONNECTOR_SHARED_CACHE:-}" ]; then echo "shared translation cache: $LEGACYCONNECTOR_SHARED_CACHE"; fi  # passed to the game as -Dlegacyconnector.sharedCache by build.gradle
 ./gradlew runScreenshotTest -q -PshotScenario="${SCENARIO:-full}" -PshotWorldType="${WORLD:-minecraft:flat}" -PshotTour="${TOUR:-0}" \
   -PshotRenderDistance="${RD:-4}" -PshotBlocksPerMod="${BLOCKS:-12}" -PshotItemsPerMod="${ITEMS:-12}" ${EXTRA:-} ${COMMANDS:+"-PshotCommands=$COMMANDS"} -PshotWidth="${WIDTH:-640}" -PshotHeight="${HEIGHT:-360}"

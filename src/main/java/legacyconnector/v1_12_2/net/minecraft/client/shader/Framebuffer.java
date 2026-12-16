@@ -83,6 +83,8 @@ public class Framebuffer {
         framebufferWidth = framebufferTextureWidth = width;
         framebufferHeight = framebufferTextureHeight = height;
         if (mcc$isMain || !renderThread() || width <= 0 || height <= 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getMainRenderTarget() == null) return;
         // creating or resizing a target clears it and leaves framebuffer 0 (the window) bound: what was batched is drawn first, and the main
         // target is bound again after (1.12 left its own default bound; draws that followed went to the window and were lost)
         org.kylepitcock.legacyconnector.v1_7_10.client.RenderContext.mcc$beforeTargetChange();
@@ -90,7 +92,7 @@ public class Framebuffer {
         else if (mcc$target.width != width || mcc$target.height != height) mcc$target.resize(width, height, Minecraft.ON_OSX);
         mcc$target.setClearColor(framebufferColor[0], framebufferColor[1], framebufferColor[2], framebufferColor[3]);
         mcc$sync();
-        Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+        mc.getMainRenderTarget().bindWrite(false);
     }
 
     public void createFramebuffer(int width, int height) {

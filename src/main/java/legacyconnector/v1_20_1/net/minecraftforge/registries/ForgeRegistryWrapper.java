@@ -236,7 +236,8 @@ public final class ForgeRegistryWrapper<V> extends ForgeRegistry<V> {
 
         @Override
         public TagKey<V> createTagKey(ResourceLocation location) {
-            return TagKey.create(key, location);
+            // forge:x names the c:x tag the loader moved the data to
+            return TagKey.create(key, org.kylepitcock.legacyconnector.v1_20_1.migrate.ConventionTags1201.map(location));
         }
 
         @Override
@@ -281,6 +282,13 @@ public final class ForgeRegistryWrapper<V> extends ForgeRegistry<V> {
         @Override
         public boolean isEmpty() {
             return values().findAny().isEmpty();
+        }
+
+        /** Forge's tag was bound once the loaded tags named it: the registry knows the tag (empty or not). */
+        @Override
+        public boolean isBound() {
+            Registry<V> r = registryOrNull();
+            return r != null && r.getTag(tag).isPresent();
         }
 
         @Override

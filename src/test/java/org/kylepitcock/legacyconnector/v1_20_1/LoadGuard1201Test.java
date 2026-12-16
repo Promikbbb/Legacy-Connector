@@ -101,6 +101,8 @@ class LoadGuard1201Test {
         assertTrue(LoadGuard1201.containedGameEvent(net.neoforged.neoforge.event.RegisterCommandsEvent.class));
         assertTrue(LoadGuard1201.containedGameEvent(net.neoforged.neoforge.event.level.LevelEvent.Load.class));
         assertTrue(LoadGuard1201.containedGameEvent(net.neoforged.neoforge.event.level.LevelEvent.Unload.class));
+        assertTrue(LoadGuard1201.containedGameEvent(net.neoforged.neoforge.client.event.ScreenEvent.Opening.class));
+        assertTrue(LoadGuard1201.containedGameEvent(net.neoforged.neoforge.client.event.ViewportEvent.ComputeCameraAngles.class));
         assertTrue(!LoadGuard1201.containedGameEvent(ListenerEvent.class));
         assertTrue(org.kylepitcock.legacyconnector.core.problems.LegacyProblems.count("gamemod", org.kylepitcock.legacyconnector.core.problems.LegacyProblems.Kind.RUNTIME_ERROR) >= 2, "counted on the mod (once per event)");
     }
@@ -129,5 +131,16 @@ class LoadGuard1201Test {
         for (String name : LoadGuard1201.ADDITIVE_MOD_EVENTS) {
             org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> Class.forName(name, false, LoadGuard1201Test.class.getClassLoader()), name);
         }
+    }
+
+    /** Forge 1.20.1 caught each overlay's failure (Pre handler included): the overlay is skipped for the frame, the client does not crash. */
+    @Test
+    void aFailingOverlayPreHandlerSkipsTheOverlayAsForgeDid() {
+        Consumer<Event> throwing = event -> { throw new java.util.NoSuchElementException("No value present"); };
+        var pre = new net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre(null, null, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("m", "hud"), null);
+        LoadGuard1201.gameListener("hudmod", throwing, true, () -> true).accept(pre);
+        assertTrue(pre.isCanceled(), "the overlay is not drawn this frame");
+        var post = new net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Post(null, null, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("m", "hud"), null);
+        LoadGuard1201.gameListener("hudmod", throwing, true, () -> true).accept(post);
     }
 }

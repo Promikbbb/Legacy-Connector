@@ -49,6 +49,9 @@ public final class Early1201 {
         if (field.getDeclaringClass().getName().equals(REFLECTED_FIELDS_1165)) {
             return org.kylepitcock.legacyconnector.v1_16_5.migrate.ReflectedFields1165.get(field, target);
         }
+        if (field.getDeclaringClass().getName().equals(CONFIG_INTERNALS_1201)) {
+            return org.kylepitcock.legacyconnector.v1_20_1.migrate.ForgeConfigInternals1201.childConfig(target);
+        }
         Object value = field.get(target);
         if (value instanceof java.util.List<?> list && field.getDeclaringClass().getName().equals(LOOT_POOL)) return LootPoolArrays1201.toArray(field.getName(), list, value);
         if (field.getName().equals("delegate") && field.getDeclaringClass().getName().startsWith(GUAVA_MEMOIZER) && target != null) return memoizerDelegate(field, target, value);
@@ -56,6 +59,7 @@ public final class Early1201 {
     }
 
     private static final String GUAVA_MEMOIZER = "com.google.common.base.Suppliers$";
+    private static final String CONFIG_INTERNALS_1201 = "org.kylepitcock.legacyconnector.v1_20_1.migrate.ForgeConfigInternals1201";
 
     /**
      * The {@code delegate} of a Guava memoizing supplier, read by a mod that wraps it (it then sets its own delegate around the old one). Guava 31
@@ -180,6 +184,10 @@ public final class Early1201 {
             // Forge's FluidStack kept its fluid as a Holder.Reference "fluidDelegate"; NeoForge keeps the fluid in "fluid". A mod that rewrites a stack's
             // fluid through it (Phosphophyllite's fluid stack, in its static initializer) gets that field; fieldSet turns the holder it writes into its fluid
             if ("fluidDelegate".equals(name) && owner.getName().equals(FLUID_STACK)) return owner.getDeclaredField("fluid");
+            // Forge's ForgeConfigSpec.childConfig (the loaded file): a stand-in that fieldGet answers with the NeoForge-loaded config as a file config
+            if ("childConfig".equals(name) && org.kylepitcock.legacyconnector.v1_20_1.migrate.ForgeConfigInternals1201.isChildConfig(owner, name)) {
+                return org.kylepitcock.legacyconnector.v1_20_1.migrate.ForgeConfigInternals1201.childConfigField();
+            }
             // Item.maxDamage / maxStackSize are default data components now: a stand-in that fieldGet/fieldSet turn into the component
             java.lang.reflect.Field component = ComponentFields1201.find(owner, name);
             if (component != null) return component;
@@ -227,6 +235,66 @@ public final class Early1201 {
         }
     }
 
+    /**
+     * Constructors whose 1.20.1 parameter list 1.21.1 changed, looked up reflectively by mods: owner and the old parameter types -> a layer subclass with
+     * that constructor (its instances are the owner's type). Names only, so this class loads no game class.
+     */
+    private static final java.util.Map<String, String> CONSTRUCTOR_STAND_INS = java.util.Map.of(
+            "net.minecraft.client.resources.model.ModelBakery$ModelBakerImpl(net.minecraft.client.resources.model.ModelBakery,java.util.function.BiFunction,net.minecraft.resources.ResourceLocation)",
+            "org.kylepitcock.legacyconnector.v1_20_1.migrate.LegacyModelBakerImpl");
+
+    /**
+     * {@code Class.forName(name)}: a name the translation never saw (a script's string, a config value) is the 1.20.1 binary name. The loader maps class
+     * names in the mods' own code; one that fails here is retried as the layer's facade of that Forge class (the class a reference in code links to).
+     */
+    public static Class<?> classForName(String name) throws ClassNotFoundException {
+        ClassLoader loader = Early1201.class.getClassLoader();
+        try {
+            return Class.forName(name, true, loader);
+        } catch (ClassNotFoundException missing) {
+            // the caller's own loader is the game layer's, as this class's is; a thread's context loader is asked too, as a backstop
+            ClassLoader context = Thread.currentThread().getContextClassLoader();
+            if (context != null && context != loader) {
+                try {
+                    return Class.forName(name, true, context);
+                } catch (ClassNotFoundException | LinkageError ignored) {
+                    // not there either
+                }
+            }
+            if (name != null && name.startsWith("net.minecraftforge.")) {
+                try {
+                    return Class.forName("legacyconnector.v1_20_1." + name, true, loader);
+                } catch (ClassNotFoundException | LinkageError ignored) {
+                    // the mod gets the failure for what it asked
+                }
+            }
+            throw missing;
+        }
+    }
+
+    /** {@code Class.getDeclaredConstructor(types)}: a constructor 1.21.1 changed answers a stand-in subclass's (Balm builds the model baker so). */
+    public static java.lang.reflect.Constructor<?> classGetDeclaredConstructor(Class<?> owner, Class<?>... types) throws NoSuchMethodException {
+        try {
+            return owner.getDeclaredConstructor(types);
+        } catch (NoSuchMethodException e) {
+            String standIn = owner.getName().startsWith("net.minecraft.") ? CONSTRUCTOR_STAND_INS.get(constructorKey(owner, types)) : null;
+            if (standIn != null) {
+                try {
+                    return Class.forName(standIn, true, Early1201.class.getClassLoader()).getDeclaredConstructor(types);
+                } catch (ClassNotFoundException | NoSuchMethodException | LinkageError ignored) {
+                    // fall through: the mod gets the failure for what it asked
+                }
+            }
+            throw e;
+        }
+    }
+
+    static String constructorKey(Class<?> owner, Class<?>... types) {
+        StringBuilder b = new StringBuilder(owner.getName()).append('(');
+        if (types != null) for (int i = 0; i < types.length; i++) b.append(i == 0 ? "" : ",").append(types[i] == null ? "null" : types[i].getName());
+        return b.append(')').toString();
+    }
+
     /** {@code LoadingModList.getModFileById}: Forge's own id is NeoForge's. */
     public static net.neoforged.fml.loading.moddiscovery.ModFileInfo loadingFileById(net.neoforged.fml.loading.LoadingModList list, String modId) {
         return list.getModFileById("forge".equals(modId) ? "neoforge" : modId);
@@ -256,6 +324,11 @@ public final class Early1201 {
      * workspace (debug content, extra checks, unlocked tiers) and never what a player gets, also when the host game itself runs from a development
      * workspace (the layer's own test launches).
      */
+    /** Forge 1.20.1 {@code FMLEnvironment.naming}: "srg" in a release game (what a legacy jar is built for, see {@link #isProduction()}). */
+    public static String naming() {
+        return isProduction() ? "srg" : "mcp";
+    }
+
     public static boolean isProduction() {
         return true;
     }

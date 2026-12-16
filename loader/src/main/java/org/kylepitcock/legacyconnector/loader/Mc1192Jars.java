@@ -54,7 +54,8 @@ public final class Mc1192Jars {
      */
     static String evidence(ZipFile zip, Path path, String mc, int forgeMajor) throws IOException {
         if (!enabled()) return null;
-        boolean wide = mc == null || mc.isBlank() || mc.strip().equals("*");
+        // an unfilled build-template placeholder ("${minecraft_version_range}", Iron Furnaces 1.19.2) states no range either
+        boolean wide = mc == null || mc.isBlank() || mc.strip().equals("*") || mc.contains("${");
         if (!wide) {
             boolean has1192 = LegacyJarInspector.rangeContains(mc, new int[] {1, 19, 2}) || mc.strip().matches("1\\.19(\\.[0-2])?");
             if (!has1192) return null;
@@ -72,6 +73,7 @@ public final class Mc1192Jars {
         String classes = classEvidence(zip);
         if (classes == null) classes = srgEvidence(zip);
         if (classes == null && !wide && forgeMajor >= 41 && forgeMajor <= 43) classes = templateEvidence(zip, path, forgeMajor);
+        if (classes == null) classes = nameEvidence(zip, path);
         return classes == null ? null : declared + classes;
     }
 
@@ -94,6 +96,20 @@ public final class Mc1192Jars {
         if (usesLaterApi(zip)) return null;
         return "Forge " + forgeMajor + " and pack.mcmeta pack_format " + format + ", no API of 1.19.3 or later in the classes";
     }
+
+    /**
+     * The last sign for a range over both versions (or none) whose classes say nothing either way: the file name names Minecraft 1.19 to 1.19.2
+     * ({@code SmartBrainLib-forge-1.19.2-1.9.jar}, {@code minecraft [1.19,)} and Forge {@code [40,)}), names no later version, and no class uses API
+     * added in 1.19.3 or later. Taken as 1.20.1 jars, such libraries kept 1.19.2 code that 1.19.4 broke (brain tasks typed {@code Behavior}).
+     */
+    static String nameEvidence(ZipFile zip, Path path) throws IOException {
+        String name = path == null || path.getFileName() == null ? "" : path.getFileName().toString();
+        if (!NAME_1192.matcher(name).find() || laterJar(zip, path)) return null;
+        return "the file name names Minecraft 1.19 to 1.19.2, no API of 1.19.3 or later in the classes";
+    }
+
+    /** {@code 1.19}, {@code 1.19.0} to {@code 1.19.2} as a version in a file name (not 1.19.3, 1.19.4, 1.191 or 11.19). */
+    private static final java.util.regex.Pattern NAME_1192 = java.util.regex.Pattern.compile("(?<![0-9.])1\\.19(?:\\.[0-2])?(?![0-9]|\\.[0-9])");
 
     /** A file name for Minecraft 1.20 or 1.21. */
     static boolean laterName(Path path) {

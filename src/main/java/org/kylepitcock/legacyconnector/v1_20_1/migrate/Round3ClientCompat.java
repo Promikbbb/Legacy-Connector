@@ -57,4 +57,14 @@ public final class Round3ClientCompat {
     public static List<BlockElement> itemMaskElements(int layer, SpriteContents contents) {
         return UnbakedGeometryHelper.createUnbakedItemMaskElements(layer, new ContentsSprite(contents));
     }
+
+    /** {@code UnbakedGeometryHelper.createUnbakedItemElements(layer, contents, faceData)}. */
+    public static List<BlockElement> itemElements(int layer, SpriteContents contents, net.neoforged.neoforge.client.model.ExtraFaceData faceData) {
+        return UnbakedGeometryHelper.createUnbakedItemElements(layer, new ContentsSprite(contents), faceData);
+    }
+
+    /** {@code UnbakedGeometryHelper.createUnbakedItemMaskElements(layer, contents, faceData)}. */
+    public static List<BlockElement> itemMaskElements(int layer, SpriteContents contents, net.neoforged.neoforge.client.model.ExtraFaceData faceData) {
+        return UnbakedGeometryHelper.createUnbakedItemMaskElements(layer, new ContentsSprite(contents), faceData);
+    }
 }

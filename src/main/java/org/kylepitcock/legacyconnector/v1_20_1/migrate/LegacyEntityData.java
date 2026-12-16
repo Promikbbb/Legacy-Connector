@@ -73,7 +73,13 @@ public final class LegacyEntityData {
         if (s == EntityDataSerializers.BOOLEAN) return false;
         if (s == EntityDataSerializers.COMPONENT) return Component.empty();
         if (s == EntityDataSerializers.OPTIONAL_COMPONENT || s == EntityDataSerializers.OPTIONAL_UUID || s == EntityDataSerializers.OPTIONAL_BLOCK_POS
-                || s == EntityDataSerializers.OPTIONAL_BLOCK_STATE || s == EntityDataSerializers.OPTIONAL_UNSIGNED_INT) return Optional.empty();
+                || s == EntityDataSerializers.OPTIONAL_BLOCK_STATE || s == EntityDataSerializers.OPTIONAL_UNSIGNED_INT
+                || s == EntityDataSerializers.OPTIONAL_GLOBAL_POS) return Optional.empty();
+        if (s == EntityDataSerializers.PARTICLES) return java.util.List.of();
+        if (s == EntityDataSerializers.VILLAGER_DATA) return new net.minecraft.world.entity.npc.VillagerData(
+                net.minecraft.world.entity.npc.VillagerType.PLAINS, net.minecraft.world.entity.npc.VillagerProfession.NONE, 1);
+        if (s == EntityDataSerializers.SNIFFER_STATE) return net.minecraft.world.entity.animal.sniffer.Sniffer.State.IDLING;
+        if (s == EntityDataSerializers.ARMADILLO_STATE) return net.minecraft.world.entity.animal.armadillo.Armadillo.ArmadilloState.IDLE;
         if (s == EntityDataSerializers.ITEM_STACK) return ItemStack.EMPTY;
         if (s == EntityDataSerializers.BLOCK_POS) return BlockPos.ZERO;
         if (s == EntityDataSerializers.BLOCK_STATE) return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();

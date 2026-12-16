@@ -27,6 +27,8 @@ public final class MigrateContext {
         final EntityDataScope parent;
         SynchedEntityData view;
         boolean legacy;
+        /** The view stands in {@code entity.entityData} while the legacy callback runs. */
+        boolean installed;
 
         EntityDataScope(Entity entity, SynchedEntityData.Builder builder, EntityDataScope parent) {
             this.entity = entity;
@@ -66,12 +68,25 @@ public final class MigrateContext {
         if (o instanceof HolderLookup.Provider p) {
             // the empty access of a call before any registries existed must not hide the real one remembered earlier
             if (p instanceof RegistryAccess empty && empty.registries().findAny().isEmpty()) return;
+            // nor may an access of no world (the built-in registries only: this class's own fallback before any world, which translated code then hands
+            // back to a bridged method): remembered on the render thread before the first world, it hid the client's registries in that world, and a
+            // mod's data-driven enchantment then had "no registry yet" (a client recipe-sync handler that builds an entry per enchantment)
+            if (p instanceof RegistryAccess ra && worldless(ra)) return;
             PROVIDER.set(new Stamped(p, generation));
             last = p;
             if (p instanceof RegistryAccess ra) lastAccess = ra;
         } else if (o instanceof SynchedEntityData.Builder builder) {
             EntityDataScope scope = ENTITY_DATA.get();
-            if (scope != null && scope.builder == builder) scope.legacy = true;
+            if (scope != null && scope.builder == builder) {
+                scope.legacy = true;
+                // 1.20.1 and older built the entity's data holder before defineSynchedData: vanilla code a legacy override calls there (a 1.19.2 Foxhound's
+                // setCollarColor, Wolf code reading this.entityData) finds the view over the builder in the field, as it found the holder; build() replaces it
+                if (!scope.installed && scope.entity instanceof EntityDataSlot slot && slot.legacyconnector$entityData() == null) {
+                    if (scope.view == null) scope.view = ((OverridableBuilder) scope.builder).legacyconnector$view();
+                    slot.legacyconnector$setEntityData(scope.view);
+                    scope.installed = true;
+                }
+            }
         }
     }
 
@@ -84,7 +99,7 @@ public final class MigrateContext {
 
     public static RegistryAccess registries() {
         HolderLookup.Provider p = current();
-        if (p instanceof RegistryAccess ra) return ra;
+        if (p instanceof RegistryAccess ra && !worldless(ra)) return ra;
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         // The client's own registries on a client thread: holders of the integrated server's (another instance with the same keys)
         // made client stacks no packet could encode ("Can't find id for ... minecraft:sharpness" when a creative slot was sent)
@@ -101,6 +116,14 @@ public final class MigrateContext {
         RegistryAccess remembered = lastAccess;
         // no world yet (a mod parsing JSON while it loads): the built-in registries (items, blocks, entity types...), which exist from the start
         return remembered != null ? remembered : STATIC;
+    }
+
+    /**
+     * An access of no world: only the built-in registries, none of the data-driven ones every world has (dimension types are in the server's access and
+     * in the registries a client receives). Such an access never stands for a world's.
+     */
+    static boolean worldless(RegistryAccess access) {
+        return access == STATIC || access.registry(net.minecraft.core.registries.Registries.DIMENSION_TYPE).isEmpty();
     }
 
     private static final RegistryAccess STATIC = RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
@@ -131,10 +154,12 @@ public final class MigrateContext {
 
     public static void withEntityData(Entity entity, SynchedEntityData.Builder builder, Runnable callback) {
         EntityDataScope previous = ENTITY_DATA.get();
-        ENTITY_DATA.set(new EntityDataScope(entity, builder, previous));
+        EntityDataScope scope = new EntityDataScope(entity, builder, previous);
+        ENTITY_DATA.set(scope);
         try {
             callback.run();
         } finally {
+            if (scope.installed && entity instanceof EntityDataSlot slot && slot.legacyconnector$entityData() == scope.view) slot.legacyconnector$setEntityData(null);
             if (previous == null) ENTITY_DATA.remove();
             else ENTITY_DATA.set(previous);
         }

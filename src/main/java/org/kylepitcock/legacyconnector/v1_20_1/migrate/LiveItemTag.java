@@ -46,6 +46,37 @@ final class LiveItemTag extends CompoundTag {
         this.shown = shown;
     }
 
+    /**
+     * A view of a stack that has no custom data yet (a damageable item, whose 1.20.1 tag always held at least {@code Damage}): it reads like the
+     * 1.20.1 tag, and the stack gets custom data only once the mod writes a key of its own into it, sharing this view's map. A read adds nothing, so
+     * the stack still stacks and compares with a fresh one, as it did before the mod looked.
+     */
+    static LiveItemTag pending(ItemStack stack, CompoundTag shown) {
+        LiveItemTag tag = new LiveItemTag(stack, new CompoundTag(), shown);
+        tag.pendingAttach = true;
+        return tag;
+    }
+
+    private boolean pendingAttach;
+
+    /** A plain tag over the same map as {@code tag} (the custom data a pending view attaches to its stack). */
+    static CompoundTag sharing(CompoundTag tag) {
+        return new Shared(tag);
+    }
+
+    private static final class Shared extends CompoundTag {
+        Shared(CompoundTag tag) {
+            super(tag.tags);
+        }
+    }
+
+    /** After a write into the map: a pending view whose map now holds something becomes the stack's custom data. */
+    private void settle() {
+        if (!pendingAttach || super.isEmpty()) return;
+        pendingAttach = false;
+        ItemStackNbt.attachShared(stack, this);
+    }
+
     private boolean shows(String key) {
         return shown != null && SHOWN_KEYS.contains(key);
     }
@@ -139,49 +170,72 @@ final class LiveItemTag extends CompoundTag {
             write(key, n.getAsInt());
             return old == null ? null : tagOf(key, old);
         }
-        return super.put(key, value);
+        Tag old = super.put(key, value);
+        settle();
+        return old;
     }
 
     @Override
     public void putByte(String key, byte value) {
         if (routes(key)) write(key, value);
-        else super.putByte(key, value);
+        else {
+            super.putByte(key, value);
+            settle();
+        }
     }
 
     @Override
     public void putShort(String key, short value) {
         if (routes(key)) write(key, value);
-        else super.putShort(key, value);
+        else {
+            super.putShort(key, value);
+            settle();
+        }
     }
 
     @Override
     public void putInt(String key, int value) {
         if (routes(key)) write(key, value);
-        else super.putInt(key, value);
+        else {
+            super.putInt(key, value);
+            settle();
+        }
     }
 
     @Override
     public void putLong(String key, long value) {
         if (routes(key)) write(key, (int) value);
-        else super.putLong(key, value);
+        else {
+            super.putLong(key, value);
+            settle();
+        }
     }
 
     @Override
     public void putFloat(String key, float value) {
         if (routes(key)) write(key, (int) value);
-        else super.putFloat(key, value);
+        else {
+            super.putFloat(key, value);
+            settle();
+        }
     }
 
     @Override
     public void putDouble(String key, double value) {
         if (routes(key)) write(key, (int) value);
-        else super.putDouble(key, value);
+        else {
+            super.putDouble(key, value);
+            settle();
+        }
     }
 
     @Override
     public void putBoolean(String key, boolean value) {
         if (routes(key)) write(key, value ? 1 : 0);
-        else super.putBoolean(key, value);
+        else {
+            super.putBoolean(key, value);
+            settle();
+        }
     }
 
     @Override
@@ -197,6 +251,7 @@ final class LiveItemTag extends CompoundTag {
     public CompoundTag merge(CompoundTag other) {
         super.merge(other);
         absorb();
+        settle();
         if (shown != null) {
             for (String key : SHOWN_KEYS) {
                 if (other.contains(key)) {  // merged into the shown copy (getCompound hands it out): write it back
@@ -206,6 +261,54 @@ final class LiveItemTag extends CompoundTag {
             }
         }
         return this;
+    }
+
+    @Override
+    public void putString(String key, String value) {
+        super.putString(key, value);
+        settle();
+    }
+
+    @Override
+    public void putUUID(String key, java.util.UUID value) {
+        super.putUUID(key, value);
+        settle();
+    }
+
+    @Override
+    public void putIntArray(String key, int[] value) {
+        super.putIntArray(key, value);
+        settle();
+    }
+
+    @Override
+    public void putIntArray(String key, java.util.List<Integer> value) {
+        super.putIntArray(key, value);
+        settle();
+    }
+
+    @Override
+    public void putByteArray(String key, byte[] value) {
+        super.putByteArray(key, value);
+        settle();
+    }
+
+    @Override
+    public void putByteArray(String key, java.util.List<Byte> value) {
+        super.putByteArray(key, value);
+        settle();
+    }
+
+    @Override
+    public void putLongArray(String key, long[] value) {
+        super.putLongArray(key, value);
+        settle();
+    }
+
+    @Override
+    public void putLongArray(String key, java.util.List<Long> value) {
+        super.putLongArray(key, value);
+        settle();
     }
 
     // ------------------------------------------------------------------ reads

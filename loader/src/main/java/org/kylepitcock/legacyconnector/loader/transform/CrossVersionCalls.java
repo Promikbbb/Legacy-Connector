@@ -545,6 +545,9 @@ public final class CrossVersionCalls {
     // ---- call sites ----
 
     private void rewriteMethod(MethodNode m, MethodInsnNode mi) {
+        // a call on an array (clone() of another version's IAllele[]): arrays have only Object's methods, so it links as it is; a bridged call
+        // would also put the array descriptor inside "L...;", which the JVM rejects ("Class name is empty or contains illegal character")
+        if (mi.owner.startsWith("[")) return;
         LegacyVersion fam = foreignFamily(mi.owner);
         if (fam == null && !mi.name.equals("<init>") && (hierarchy.isLocal(mi.owner) || hierarchy.isPeer(mi.owner))
                 && hierarchy.resolveMethod(mi.owner, mi.name, mi.desc) == Hierarchy.Lookup.UNKNOWN) {

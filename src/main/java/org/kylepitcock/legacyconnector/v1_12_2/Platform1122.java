@@ -740,6 +740,8 @@ public final class Platform1122 implements LegacyPlatform {
         StringBuilder sb = new StringBuilder();
         perMod.forEach((k, v) -> sb.append(' ').append(k).append('=').append(v[0]).append('/').append(v[1]));
         LOG.info("1.12.2 items/blocks per mod:{}", sb);
+        String unlisted = org.kylepitcock.legacyconnector.v1_12_2.bridge.ItemBridge1122.unlistedSummary();
+        if (!unlisted.isEmpty()) LOG.info("1.12.2 block subtypes no creative tab lists, registered as items:{}", unlisted);
         String dbg = Flags.DEBUG_ITEMS.get();
         if (dbg != null) {
             StringBuilder ids = new StringBuilder();

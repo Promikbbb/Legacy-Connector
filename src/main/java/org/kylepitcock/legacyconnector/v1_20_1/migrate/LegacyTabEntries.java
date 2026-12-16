@@ -41,18 +41,36 @@ public final class LegacyTabEntries extends MutableHashedLinkedMap<ItemStack, Ta
         return old;
     }
 
+    /**
+     * Forge 1.20.1's {@code MutableHashedLinkedMap.putAfter/putBefore} appended the entry when the anchor was not in the map; NeoForge's event throws
+     * ("Itemstack ... does not exist in tab's list"), also when the anchor is in only one of the two lists. Each list is handled on its own: next to the
+     * anchor where it is there, at the end where it is not.
+     */
     @Override
     public TabVisibility putAfter(ItemStack existing, ItemStack key, TabVisibility value) {
         TabVisibility old = visibility(key);
-        if (old == null) event.insertAfter(existing, key, value);
+        if (old == null) insertNear(existing, key, value, true);
         return old;
     }
 
     @Override
     public TabVisibility putBefore(ItemStack existing, ItemStack key, TabVisibility value) {
         TabVisibility old = visibility(key);
-        if (old == null) event.insertBefore(existing, key, value);
+        if (old == null) insertNear(existing, key, value, false);
         return old;
+    }
+
+    private void insertNear(ItemStack existing, ItemStack key, TabVisibility value, boolean after) {
+        boolean parent = value != TabVisibility.SEARCH_TAB_ONLY;
+        boolean search = value != TabVisibility.PARENT_TAB_ONLY;
+        if (parent) insertIn(event.getParentEntries().contains(existing), existing, key, TabVisibility.PARENT_TAB_ONLY, after);
+        if (search) insertIn(event.getSearchEntries().contains(existing), existing, key, TabVisibility.SEARCH_TAB_ONLY, after);
+    }
+
+    private void insertIn(boolean anchorThere, ItemStack existing, ItemStack key, TabVisibility only, boolean after) {
+        if (!anchorThere) event.accept(key, only);
+        else if (after) event.insertAfter(existing, key, only);
+        else event.insertBefore(existing, key, only);
     }
 
     @Override

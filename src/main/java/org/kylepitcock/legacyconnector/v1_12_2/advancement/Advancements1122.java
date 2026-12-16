@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -247,6 +248,77 @@ public final class Advancements1122 {
             if (!LegacyMods.all().isEmpty()) knownIds = ids;
         }
         return ids.contains(id);
+    }
+
+    private static volatile Map<String, Set<Integer>> namedSubtypes;
+
+    /**
+     * The metadata values the 1.12.2 mods' own advancement and recipe files name for an item ({@code {"item": "mod:name", "data": 3}}), keyed by
+     * the legacy item id as written ({@code mod:name}, lower case). A block subtype no creative tab lists but that the mod's data names is a stack
+     * the mod shows (an advancement icon) or makes, so it needs an item of its own.
+     */
+    public static Set<Integer> namedSubtypes(String itemId) {
+        Map<String, Set<Integer>> named = namedSubtypes;
+        if (named == null) {
+            named = new HashMap<>();
+            for (Path f : dataFiles()) {
+                try {
+                    JsonReader reader = new JsonReader(new StringReader(Files.readString(f, StandardCharsets.UTF_8).replace("\uFEFF", "")));
+                    reader.setLenient(true);
+                    collectNamed(JsonParser.parseReader(reader), named);
+                } catch (IOException | RuntimeException e) {
+                    // a file that does not parse names nothing
+                }
+            }
+            if (!LegacyMods.all().isEmpty()) namedSubtypes = named;
+        }
+        return named.getOrDefault(itemId.toLowerCase(Locale.ROOT), Set.of());
+    }
+
+    /** Adds every {@code {"item": id, "data": n}} of a JSON tree to {@code named}. */
+    static void collectNamed(JsonElement e, Map<String, Set<Integer>> named) {
+        if (e == null) return;
+        if (e.isJsonArray()) {
+            for (JsonElement c : e.getAsJsonArray()) collectNamed(c, named);
+        } else if (e.isJsonObject()) {
+            var o = e.getAsJsonObject();
+            if (o.has("item") && o.get("item").isJsonPrimitive() && o.has("data") && o.get("data").isJsonPrimitive()
+                    && o.get("data").getAsJsonPrimitive().isNumber()) {
+                String id = o.get("item").getAsString().toLowerCase(Locale.ROOT);
+                if (id.indexOf(':') < 0) id = "minecraft:" + id;
+                named.computeIfAbsent(id, k -> new HashSet<>()).add(o.get("data").getAsInt());
+            }
+            for (var c : o.entrySet()) collectNamed(c.getValue(), named);
+        }
+    }
+
+    /** The advancement and recipe files ({@code assets/<ns>/advancements|recipes/**.json}) of the 1.12.2 mod jars. */
+    private static List<Path> dataFiles() {
+        List<Path> out = new ArrayList<>();
+        Set<Object> seen = new HashSet<>();
+        for (LegacyModRecord mod : LegacyMods.all()) {
+            if (!"1.12.2".equals(mod.version) || mod.container == null) continue;
+            var file = mod.container.getModInfo().getOwningFile().getFile();
+            if (!seen.add(file)) continue;
+            try {
+                Path assets = file.findResource("assets");
+                if (assets == null || !Files.isDirectory(assets)) continue;
+                try (Stream<Path> namespaces = Files.list(assets)) {
+                    for (Path nsDir : (Iterable<Path>) namespaces::iterator) {
+                        for (String folder : new String[] {"advancements", "recipes"}) {
+                            Path root = nsDir.resolve(folder);
+                            if (!Files.isDirectory(root)) continue;
+                            try (Stream<Path> walk = Files.walk(root)) {
+                                walk.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".json")).forEach(out::add);
+                            }
+                        }
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                // a jar that can not be read names nothing
+            }
+        }
+        return out;
     }
 
     /** Every advancement file of the 1.12.2 mod jars, with its modern id. */

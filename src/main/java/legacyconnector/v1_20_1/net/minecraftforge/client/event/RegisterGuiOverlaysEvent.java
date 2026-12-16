@@ -24,26 +24,34 @@ public class RegisterGuiOverlaysEvent extends Event implements IModBusEvent {
         return ResourceLocation.fromNamespaceAndPath(namespace != null ? namespace : ModLoadingContext.get().getActiveNamespace(), name);
     }
 
-    private static LayeredDraw.Layer layer(IGuiOverlay overlay) {
+    private static final java.util.Set<ResourceLocation> FAILED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Forge 1.20.1's ForgeGui rendered each overlay in a try/catch ("Error rendering overlay"): one that throws loses that frame, the game goes on. */
+    static LayeredDraw.Layer layer(ResourceLocation id, IGuiOverlay overlay) {
         return (graphics, delta) -> {
             Minecraft mc = Minecraft.getInstance();
-            overlay.render(ForgeGui.mcc$instance(), graphics, delta.getGameTimeDeltaPartialTick(false), mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+            try {
+                overlay.render(ForgeGui.mcc$instance(), graphics, delta.getGameTimeDeltaPartialTick(false), mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+            } catch (Exception e) {
+                if (FAILED.add(id)) org.slf4j.LoggerFactory.getLogger("LegacyConnector/Overlay").error("Error rendering overlay '{}' (logged once; Forge 1.20.1 skipped a failing overlay the same way)", id, e);
+                org.kylepitcock.legacyconnector.core.problems.LegacyProblems.record(org.kylepitcock.legacyconnector.core.problems.LegacyProblems.Kind.RUNTIME_ERROR, id.getNamespace(), "overlay " + id, e.toString());
+            }
         };
     }
 
     public void registerBelowAll(String name, IGuiOverlay overlay) {
-        delegate.registerBelowAll(id(name), layer(overlay));
+        delegate.registerBelowAll(id(name), layer(id(name), overlay));
     }
 
     public void registerBelow(ResourceLocation other, String name, IGuiOverlay overlay) {
-        delegate.registerBelow(other, id(name), layer(overlay));
+        delegate.registerBelow(other, id(name), layer(id(name), overlay));
     }
 
     public void registerAbove(ResourceLocation other, String name, IGuiOverlay overlay) {
-        delegate.registerAbove(other, id(name), layer(overlay));
+        delegate.registerAbove(other, id(name), layer(id(name), overlay));
     }
 
     public void registerAboveAll(String name, IGuiOverlay overlay) {
-        delegate.registerAboveAll(id(name), layer(overlay));
+        delegate.registerAboveAll(id(name), layer(id(name), overlay));
     }
 }

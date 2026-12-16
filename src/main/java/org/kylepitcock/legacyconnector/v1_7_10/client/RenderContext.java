@@ -787,7 +787,9 @@ public final class RenderContext {
     private static MultiBufferSource buffers(State s) {
         Frame f = s.frames.peek();
         if (f != null) return f.buffers;
-        return Minecraft.getInstance().renderBuffers().bufferSource();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.renderBuffers() == null) return null;
+        return mc.renderBuffers().bufferSource();
     }
 
     public static int light() {

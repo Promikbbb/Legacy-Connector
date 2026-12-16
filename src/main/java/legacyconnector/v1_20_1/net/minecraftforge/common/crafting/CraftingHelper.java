@@ -140,21 +140,76 @@ public final class CraftingHelper {
         pending.clear();
     }
 
+    /** Forge 1.20.1's key of its vanilla ingredient serializer ({@code VanillaIngredientSerializer} was registered as {@code minecraft:item}). */
+    static final ResourceLocation VANILLA = ResourceLocation.withDefaultNamespace("item");
+
     /**
-     * {@code CraftingHelper.write(buffer, ingredient)}: the ingredient's network form. APPROXIMATION: with a registry buffer the 1.21.1 codec is used, with a
-     * plain buffer the matching stacks go as item id and count.
+     * {@code CraftingHelper.write(buffer, ingredient)}, in Forge 1.20.1's form: {@code -1}, the serializer's key, then what the serializer writes. Mods read
+     * it back with {@code Ingredient.fromNetwork} or, after reading the marker and key themselves, {@link #getIngredient(ResourceLocation,
+     * net.minecraft.network.FriendlyByteBuf)}. A plain ingredient goes under {@code minecraft:item} as its matching items (the layer's
+     * {@code Ingredient.toNetwork} form).
      */
     public static void write(net.minecraft.network.FriendlyByteBuf buffer, net.minecraft.world.item.crafting.Ingredient ingredient) {
-        if (buffer instanceof net.minecraft.network.RegistryFriendlyByteBuf registryBuffer) {
-            net.minecraft.world.item.crafting.Ingredient.CONTENTS_STREAM_CODEC.encode(registryBuffer, ingredient);
-            return;
+        if (writeLegacy(buffer, ingredient)) return;
+        buffer.writeVarInt(-1);
+        buffer.writeResourceLocation(VANILLA);
+        org.kylepitcock.legacyconnector.v1_20_1.migrate.MiscCompat.ingredientItemsToNetwork(ingredient, buffer);
+    }
+
+    /**
+     * Forge 1.20.1's {@code Ingredient.toNetwork} for an ingredient that is not vanilla ({@code isVanilla()}: its serializer is not the vanilla one): writes
+     * {@code -1}, the serializer's key and the serializer's own form, and answers true; false (nothing written) for any other ingredient. A mod's
+     * {@code fromNetwork} casts what {@code Ingredient.fromNetwork} reads back to its own class (PneumaticCraft's {@code FluidIngredient}): sent as its
+     * matching items it came back a plain ingredient and the recipe list failed to decode (ATM9 pack run).
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static boolean writeLegacy(net.minecraft.network.FriendlyByteBuf buffer, net.minecraft.world.item.crafting.Ingredient ingredient) {
+        if (ingredient == null) return false;
+        AbstractIngredient.Bridge bridge = ingredient.getCustomIngredient() instanceof AbstractIngredient.Bridge b ? b : null;
+        net.minecraft.world.item.crafting.Ingredient owner = bridge != null && bridge.owner() != null ? bridge.owner() : ingredient;
+        IIngredientSerializer serializer = bridge != null && bridge.serializer != null ? bridge.serializer : serializerOf(owner);
+        if (serializer == null || serializer instanceof VanillaIngredientSerializer) return false;
+        ResourceLocation key = getID(serializer);
+        if (key == null) return false;
+        buffer.writeVarInt(-1);
+        buffer.writeResourceLocation(key);
+        serializer.write(buffer, owner);
+        return true;
+    }
+
+    private static final Map<Class<?>, java.util.Optional<java.lang.reflect.Method>> SERIALIZER_GETTERS = new ConcurrentHashMap<>();
+
+    /** The 1.20.1 {@code getSerializer()} of an ingredient class (declared on {@code Ingredient} in 1.20.1, so subclasses that extend it directly have it). */
+    static IIngredientSerializer<?> serializerOf(net.minecraft.world.item.crafting.Ingredient ingredient) {
+        if (ingredient instanceof AbstractIngredient a) return a.getSerializer();
+        if (ingredient.getClass() == net.minecraft.world.item.crafting.Ingredient.class) return null;
+        java.lang.reflect.Method m = SERIALIZER_GETTERS.computeIfAbsent(ingredient.getClass(), c -> {
+            try {
+                java.lang.reflect.Method g = c.getMethod("getSerializer");
+                return IIngredientSerializer.class.isAssignableFrom(g.getReturnType()) ? java.util.Optional.of(g) : java.util.Optional.empty();
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return java.util.Optional.empty();
+            }
+        }).orElse(null);
+        if (m == null) return null;
+        try {
+            return (IIngredientSerializer<?>) m.invoke(ingredient);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
         }
-        ItemStack[] stacks = ingredient.getItems();
-        buffer.writeVarInt(stacks.length);
-        for (ItemStack stack : stacks) {
-            buffer.writeResourceLocation(BuiltInRegistries.ITEM.getKey(stack.getItem()));
-            buffer.writeVarInt(stack.getCount());
+    }
+
+    /**
+     * {@code CraftingHelper.getIngredient(type, buffer)}: the network form a serializer wrote, read by the serializer registered under {@code type}
+     * ({@code minecraft:item}: the plain form {@link #write} sends).
+     */
+    public static net.minecraft.world.item.crafting.Ingredient getIngredient(ResourceLocation type, net.minecraft.network.FriendlyByteBuf buffer) {
+        IIngredientSerializer<?> serializer = INGREDIENTS.get(type);
+        if (serializer == null || serializer instanceof VanillaIngredientSerializer) {
+            if (VANILLA.equals(type)) return org.kylepitcock.legacyconnector.v1_20_1.migrate.MiscCompat.ingredientFromNetwork(buffer);
+            throw new IllegalArgumentException("Can not deserialize unknown Ingredient type: " + type);
         }
+        return serializer.parse(buffer);
     }
 
     /** The 1.20.1 serializer a mod registered under {@code key}, or null (layer use: {@code MiscCompat.ingredientFromJson}). */

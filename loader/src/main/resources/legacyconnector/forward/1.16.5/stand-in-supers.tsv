@@ -43,3 +43,4 @@ org/kylepitcock/legacyconnector/v1_16_5/migrate/ConfiguredSurfaceBuilder1165	jav
 org/kylepitcock/legacyconnector/v1_16_5/migrate/SurfaceBuilder1165	java/lang/Object
 org/kylepitcock/legacyconnector/v1_16_5/migrate/SurfaceBuilderConfig1165	java/lang/Object
 org/kylepitcock/legacyconnector/v1_16_5/migrate/SurfaceBuilderConfiguration1165	java/lang/Object
+org/kylepitcock/legacyconnector/v1_16_5/world/WorldCarver1165	net/minecraft/world/level/levelgen/carver/WorldCarver

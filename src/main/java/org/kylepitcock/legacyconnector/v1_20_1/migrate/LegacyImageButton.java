@@ -48,6 +48,22 @@ public class LegacyImageButton extends ImageButton {
         this.textureHeight = textureHeight;
     }
 
+    /**
+     * 1.20.1's {@code AbstractWidget.updateTooltip()} (private there, widened by mods that override it): hands the tooltip to the screen while the button is
+     * hovered, or focused by keyboard. 1.21.1's {@code render} shows the tooltip itself and never calls this; a mod's override reaches it with
+     * {@code super.updateTooltip()}, which then does what it did in 1.20.1 (setting the screen's tooltip twice in a frame shows it once). The widget's
+     * tooltip delay is not applied on this path (1.21.1 keeps it private in the holder; the default is none).
+     */
+    public void updateTooltip() {
+        net.minecraft.client.gui.components.Tooltip tooltip = getTooltip();
+        if (tooltip == null) return;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        boolean shown = this.isHovered() || this.isFocused() && mc.getLastInputType().isKeyboard();
+        if (shown && mc.screen != null) {
+            mc.screen.setTooltipForNextRenderPass(tooltip, Members1201ClientCompat.createTooltipPositioner(this), this.isFocused());
+        }
+    }
+
     public void setPosition(int x, int y) {
         this.setX(x);
         this.setY(y);

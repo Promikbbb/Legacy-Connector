@@ -155,4 +155,15 @@ class FunctionConverter1201Test {
         assertEquals("say unchanged\n",
                 new String(converted.get("data/example/function/other.mcfunction"), StandardCharsets.UTF_8));
     }
+
+    @org.junit.jupiter.api.Test
+    void anItemArgumentsNbtBecomesComponents() {
+        String out = FunctionConverter1201.convertCommand("give @p aether:zanite_pickaxe{Unbreakable:1}");
+        org.junit.jupiter.api.Assertions.assertTrue(out.startsWith("give @p aether:zanite_pickaxe[minecraft:unbreakable="), out);
+        org.junit.jupiter.api.Assertions.assertFalse(out.contains("{Unbreakable"), out);
+        String own = FunctionConverter1201.convertCommand("give @s mymod:wand{Charge:5} 1");
+        org.junit.jupiter.api.Assertions.assertTrue(own.contains("mymod:wand[minecraft:custom_data={Charge:5"), own);
+        org.junit.jupiter.api.Assertions.assertTrue(own.endsWith(" 1"), own);
+        org.junit.jupiter.api.Assertions.assertEquals("say hi {x}", FunctionConverter1201.convertCommand("say hi {x}"));
+    }
 }

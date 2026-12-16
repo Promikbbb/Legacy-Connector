@@ -31,6 +31,9 @@ import org.objectweb.asm.tree.VarInsnNode;
  * M  owner  name  oldDescriptor  newDescriptor  argmap
  * A  owner  name  oldDescriptor  newName  newDescriptor
  * R  owner  oldName  newName       (a method 1.21.1 renamed; with no M row the selector just takes the new name, the descriptor must be unchanged; applies to subclasses)
+ * K  owner  &lt;init&gt;  oldDescriptor  newName   (a constructor 1.21.1 no longer has, whose work point the layer's own mixin puts back as the method newName
+ *                                   with the same descriptor and the same receiver, called where 1.21.1 makes the object: an @Inject into that constructor
+ *                                   overload targets newName instead; 1.18.2 Beardifier(StructureManager, ChunkAccess) is built by a static factory since 1.19)
  * C  owner  name  newOwner  localType   (a method that moved to another class, 1.19 WorldStem.load to WorldLoader.load: a mixin whose only target is owner
  *                                   and whose injectors all select name, without shadows, accessors or overwrites, targets newOwner instead. localType: the
  *                                   one local type the new method stores exactly once (checked against the 1.21.1 bytecode by MovedMixinTargets1201Test); a
@@ -169,6 +172,14 @@ public final class TargetRemap {
                     MOVED.put(f[1], new String[] {f[2].trim(), f[3].trim(), f[4].trim(), newName});
                     continue;
                 }
+                if (f[0].equals("O") && f.length >= 5) {
+                    PINNED.put(f[1] + "." + f[2] + "|" + f[3].trim(), Integer.valueOf(f[4].trim()));
+                    continue;
+                }
+                if (f[0].equals("K") && f.length >= 5) {
+                    CONSTRUCTORS.put(f[1] + "." + f[2] + f[3], f[4].trim());
+                    continue;
+                }
                 if (f[0].equals("E") && f.length >= 4) {
                     EMULATED.computeIfAbsent(f[1] + "." + f[2], k -> new ArrayList<>()).add(f[3].trim() + (f.length > 4 && f[4].trim().equals("static") ? " static" : ""));
                     continue;
@@ -184,6 +195,24 @@ public final class TargetRemap {
     }
 
     private static final Map<String, String[]> MOVED = new HashMap<>();
+    private static final Map<String, Integer> PINNED = new HashMap<>();
+
+    /**
+     * An O row: the ordinal of the call {@code atTarget} inside {@code owner.method} that 1.20.1 had alone, where 1.21.1 (NeoForge) added more calls
+     * of the same target to that method; null when there is no row. An injector without an ordinal matched only the 1.20.1 call; on 1.21.1 it
+     * would match the added ones too.
+     */
+    public static synchronized Integer pinnedOrdinal(String owner, String method, String atTarget) {
+        load();
+        return PINNED.isEmpty() ? null : PINNED.get(owner + "." + method + "|" + atTarget);
+    }
+    private static final Map<String, String> CONSTRUCTORS = new HashMap<>();
+
+    /** A K row: the method that stands for the constructor {@code owner.<init>oldDesc} (same descriptor), or null. */
+    public static synchronized String movedConstructor(String owner, String oldDesc) {
+        load();
+        return oldDesc == null ? null : CONSTRUCTORS.get(owner + ".<init>" + oldDesc);
+    }
 
     /**
      * A C row for a mixin target class: {method name, new owner, the local type the new method stores once ("-": none, so no {@code @ModifyVariable} is

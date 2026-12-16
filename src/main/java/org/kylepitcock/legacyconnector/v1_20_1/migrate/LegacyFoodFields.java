@@ -51,6 +51,67 @@ public final class LegacyFoodFields {
         return f.nutrition() == 0 ? 0.0F : f.saturation() / (f.nutrition() * 2.0F);
     }
 
+    /**
+     * {@code food.effects} read as Forge 1.20.1's mutable {@code List<Pair<Supplier<MobEffectInstance>, Float>>} (the builder's own list, so a mod that added
+     * to it at common setup gave the food one more effect: Twilight Delight's accessor adds an effect to Twilight Forest's Meef Stroganoff). 1.21.1 holds an
+     * immutable list of {@code PossibleEffect}: the view reads it and a change writes a changed copy of the food, as {@link #setFastFood} does.
+     */
+    public static java.util.List<Object> effects(FoodProperties food) {
+        return new java.util.AbstractList<>() {
+            @Override
+            public Object get(int index) {
+                FoodProperties.PossibleEffect e = current(food).effects().get(index);
+                return com.mojang.datafixers.util.Pair.of(e.effectSupplier(), e.probability());
+            }
+
+            @Override
+            public int size() {
+                return current(food).effects().size();
+            }
+
+            @Override
+            public void add(int index, Object element) {
+                FoodProperties.PossibleEffect added = possibleEffect(element);
+                editEffects(food, list -> list.add(index, added));
+            }
+
+            @Override
+            public Object set(int index, Object element) {
+                Object old = get(index);
+                FoodProperties.PossibleEffect replaced = possibleEffect(element);
+                editEffects(food, list -> list.set(index, replaced));
+                return old;
+            }
+
+            @Override
+            public Object remove(int index) {
+                Object old = get(index);
+                editEffects(food, list -> list.remove(index));
+                return old;
+            }
+        };
+    }
+
+    /** A 1.20.1 effect entry: Forge's {@code Pair<Supplier<MobEffectInstance>, Float>}, or vanilla's {@code Pair<MobEffectInstance, Float>}. */
+    @SuppressWarnings("unchecked")
+    static FoodProperties.PossibleEffect possibleEffect(Object element) {
+        if (element instanceof FoodProperties.PossibleEffect e) return e;
+        if (!(element instanceof com.mojang.datafixers.util.Pair<?, ?> pair)) throw new ClassCastException("not a food effect: " + element);
+        Object effect = pair.getFirst();
+        java.util.function.Supplier<net.minecraft.world.effect.MobEffectInstance> supplier = effect instanceof net.minecraft.world.effect.MobEffectInstance instance
+                ? () -> new net.minecraft.world.effect.MobEffectInstance(instance)
+                : (java.util.function.Supplier<net.minecraft.world.effect.MobEffectInstance>) effect;
+        return new FoodProperties.PossibleEffect(supplier, pair.getSecond() instanceof Number n ? n.floatValue() : 1.0F);
+    }
+
+    private static void editEffects(FoodProperties food, java.util.function.Consumer<java.util.List<FoodProperties.PossibleEffect>> edit) {
+        change(food, f -> {
+            java.util.List<FoodProperties.PossibleEffect> list = new java.util.ArrayList<>(f.effects());
+            edit.accept(list);
+            return new FoodProperties(f.nutrition(), f.saturation(), f.canAlwaysEat(), f.eatSeconds(), f.usingConvertsTo(), java.util.List.copyOf(list));
+        });
+    }
+
     private static synchronized void change(FoodProperties food, UnaryOperator<FoodProperties> edit) {
         FoodProperties before = current(food);
         FoodProperties after = edit.apply(before);

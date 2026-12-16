@@ -13,6 +13,9 @@ class LegacyConfigEntriesTest {
         assertTrue(autoSort.isBoolean());
         assertEquals("true", autoSort.defaultValue());
         assertTrue(autoSort.description().contains("mods/"));
+        var quarantine = entries.stream().filter(e -> e.key().equals("quarantine.enabled")).findFirst().orElseThrow();
+        assertTrue(quarantine.isBoolean());
+        assertEquals("false", quarantine.defaultValue());
         assertTrue(entries.stream().anyMatch(e -> e.key().equals("experimental.forge1201.softlink")));
         assertTrue(entries.stream().anyMatch(e -> e.key().equals("energy.fePerEu") && !e.isBoolean()));
         assertTrue(entries.stream().noneMatch(e -> e.key().startsWith("#") || e.key().equals("mods.alias.oldid")));

@@ -14,4 +14,9 @@ public final class Bindings {
     public static Supplier<IEventBus> getForgeBus() {
         return () -> NeoForge.EVENT_BUS;
     }
+
+    /** The config event factories (Forge: FML's own, handed over at startup). */
+    public static Supplier<legacyconnector.v1_20_1.net.minecraftforge.fml.config.IConfigEvent.ConfigConfig> getConfigConfiguration() {
+        return () -> legacyconnector.v1_20_1.net.minecraftforge.fml.config.IConfigEvent.ConfigConfig.FACTORIES;
+    }
 }

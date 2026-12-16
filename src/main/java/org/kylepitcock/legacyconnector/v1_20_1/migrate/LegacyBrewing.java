@@ -409,4 +409,44 @@ public final class LegacyBrewing {
             }
         }
     }
+
+    // Forge 1.20.1's BrewingRecipeRegistry was static; NeoForge 1.21.1 keeps one per PotionBrewing (the level's), with these methods as instance methods of
+    // the same name and descriptor: a static call of them failed (IncompatibleClassChangeError: "Expected static method"), once per item asked about.
+
+    /** {@code BrewingRecipeRegistry.isValidIngredient(stack)}: the stack is an ingredient of some brewing recipe, vanilla mixes included. */
+    public static boolean isValidIngredient(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        PotionBrewing b = current();
+        if (b != null) return b.isIngredient(stack);
+        for (IBrewingRecipe r : recipes()) if (r.isIngredient(stack)) return true;
+        return false;
+    }
+
+    /** {@code BrewingRecipeRegistry.isValidInput(stack)}: the stack can go into a bottle slot. */
+    public static boolean isValidInput(ItemStack stack) {
+        PotionBrewing b = current();
+        if (b != null) return b.isInput(stack);
+        for (IBrewingRecipe r : recipes()) if (r.isInput(stack)) return true;
+        return false;
+    }
+
+    /** {@code BrewingRecipeRegistry.getOutput(input, ingredient)}: the first recipe's output, else the vanilla mix; empty when nothing brews. */
+    public static ItemStack getOutput(ItemStack input, ItemStack ingredient) {
+        if (input.isEmpty() || ingredient.isEmpty()) return ItemStack.EMPTY;
+        for (IBrewingRecipe r : recipes()) {
+            ItemStack out = r.getOutput(input, ingredient);
+            if (!out.isEmpty()) return out;
+        }
+        PotionBrewing b = current();
+        if (b != null && b.hasMix(input, ingredient)) {
+            ItemStack out = b.mix(ingredient, input.copy());
+            if (!out.isEmpty()) return out;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    /** {@code BrewingRecipeRegistry.hasOutput(input, ingredient)}. */
+    public static boolean hasOutput(ItemStack input, ItemStack ingredient) {
+        return !getOutput(input, ingredient).isEmpty();
+    }
 }

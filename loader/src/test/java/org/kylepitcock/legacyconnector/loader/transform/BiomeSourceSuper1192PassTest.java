@@ -39,6 +39,26 @@ class BiomeSourceSuper1192PassTest implements Opcodes {
         n.accept(new ClassWriter(ClassWriter.COMPUTE_MAXS));
     }
 
+    /** Forge 1.19.2's lazy {@code BiomeSource(Supplier)} constructor is taken like the stream and list ones. */
+    @Test
+    void forgesLazySupplierConstructorIsTakenToo() {
+        ClassNode n = new ClassNode();
+        n.version = V17;
+        n.access = ACC_PUBLIC;
+        n.name = "test/LazyBiomeSource";
+        n.superName = BiomeSourceSuper1192Pass.BIOME_SOURCE;
+        MethodNode init = new MethodNode(ACC_PUBLIC, "<init>", "(Ljava/util/function/Supplier;)V", null, null);
+        init.instructions.add(new VarInsnNode(ALOAD, 0));
+        init.instructions.add(new VarInsnNode(ALOAD, 1));
+        init.instructions.add(new MethodInsnNode(INVOKESPECIAL, BiomeSourceSuper1192Pass.BIOME_SOURCE, "<init>", "(Ljava/util/function/Supplier;)V", false));
+        init.instructions.add(new InsnNode(RETURN));
+        init.maxLocals = 2;
+        init.maxStack = 2;
+        n.methods.add(init);
+        assertEquals(2, BiomeSourceSuper1192Pass.apply(n));
+        assertTrue(n.methods.stream().anyMatch(m -> m.name.equals("collectPossibleBiomes")));
+    }
+
     @Test
     void otherClassesStay() {
         ClassNode n = new ClassNode();

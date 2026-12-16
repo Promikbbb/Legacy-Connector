@@ -55,6 +55,11 @@ final class Mixin1201 {
         final Map<String, String> standIns = new java.util.HashMap<>();
         /** stood-in instance accessors: "owner.name+desc" of the interface method to the Round6Compat helper taking the instance */
         final Map<String, String> instanceStandIns = new java.util.HashMap<>();
+        /**
+         * stood-in instance accessor interfaces: internal name to what {@code instanceof} of the interface becomes once it leaves its config, the accessor's
+         * target class or "helperOwner#helper", a static {@code (Object)Z} test ({@link #STAND_IN_INSTANCE_TESTS})
+         */
+        final Map<String, String> standInInstanceTests = new java.util.HashMap<>();
         /** instance invokers of a static Minecraft method 1.21.1 dropped: "owner.name+desc" to "helperOwner#helper" (the receiver is dropped at the call site) */
         final Map<String, String> staticInvokers = new java.util.HashMap<>();
         /**
@@ -178,6 +183,12 @@ final class Mixin1201 {
         }
         for (MethodNode m : node.methods) defineSynchedDataHandler(m);
         for (MethodNode m : node.methods) nameImpliedAccessor(m, st.refmapNames.get(node.name), ctx);
+        // an interface the mixin adds whose default methods 1.21.1 also gives the target through a NeoForge extension interface: explicit methods
+        if (targets.size() == 1) {
+            int resolved = resolveDefaultConflicts(node, targets.get(0), h);
+            if (resolved > 0) st.repair.notes.add("Mixin " + node.name + ": " + resolved + " default method(s) of an added interface that a 1.21.1 interface of "
+                    + targets.get(0) + " also declares: the mod's default is called explicitly");
+        }
         // chat injections whose 1.21.1 target dropped or added parameters keep their original handler behind an adapter (ChatMixin1201)
         if (targets.size() == 1) st.stringsMoved += ChatMixin1201.apply(node, targets.get(0));
         if (targets.size() == 1) {
@@ -363,6 +374,14 @@ final class Mixin1201 {
             // Forge's StrictNBTIngredient.stack (the class maps onto Ingredient): the stack of a LegacyStrictNBTIngredient subclass, else the ingredient's first item
             Map.entry("net/minecraft/world/item/crafting/Ingredient.stack", "strictIngredientStack"));
 
+    /**
+     * Stood-in fields whose 1.21.1 owner stands for a narrower 1.20.1 class: "owner.field" to the static {@code (Object)Z} test that {@code instanceof} of the
+     * accessor interface becomes. Forge's StrictNBTIngredient maps onto Ingredient, so "is a strict NBT ingredient" is no test of the class (every ingredient
+     * would pass): it asks for the strict data-component ingredient or a 1.20.1 subclass ({@code Round6Compat.isStrictIngredient}).
+     */
+    static final Map<String, String> STAND_IN_INSTANCE_TESTS = Map.of(
+            "net/minecraft/world/item/crafting/Ingredient.stack", "org/kylepitcock/legacyconnector/v1_20_1/migrate/Round6Compat#isStrictIngredient");
+
     /** The setters of {@link #REMOVED_INSTANCE_FIELDS} fields whose type 1.21.1 changed: "owner.field" to the {@code Round6Compat} helper (takes the instance, then the value). */
     private static final Map<String, String> REMOVED_INSTANCE_FIELD_SETTERS = Map.of(
             "net/minecraft/world/level/storage/loot/LootPool.entries", "setLootPoolEntries",
@@ -415,6 +434,9 @@ final class Mixin1201 {
         if (helper == null) return false;
         owner.remove(a);
         st.instanceStandIns.put(mixinClass + "." + m.name + m.desc, helper);
+        String test = STAND_IN_INSTANCE_TESTS.get(target + "." + name);
+        if (test != null) st.standInInstanceTests.put(mixinClass, test);
+        else st.standInInstanceTests.putIfAbsent(mixinClass, target);
         return true;
     }
 
@@ -450,7 +472,10 @@ final class Mixin1201 {
         return false;
     }
 
-    /** For each new parameter the old one the row gives it, or null when a row token is anything but a position or "null", or a new parameter gets none. */
+    /**
+     * For each new parameter the old one the row gives it, or null when a row token is anything but a position, "null" or a helper computing the old
+     * parameter from new ones ({@code Helper.method@N}), or a new parameter gets none.
+     */
     static int[] positionalMap(Mc1201Tables.Bridge b, Type[] oldArgs, Type[] newArgs) {
         List<String> tokens = b.args();
         if (tokens.isEmpty()) {
@@ -463,7 +488,8 @@ final class Mixin1201 {
         java.util.Arrays.fill(from, -1);
         for (int i = 0; i < tokens.size(); i++) {
             String tok = tokens.get(i);
-            if (tok.equals("null")) continue;
+            // an old parameter the bridge computes from the new ones (Helper.method@N) is not passed to the new method either: dropped like "null"
+            if (tok.equals("null") || tok.matches("[\\w$.]+@\\d+")) continue;
             if (!tok.matches("\\d+")) return null;
             int j = Integer.parseInt(tok);
             if (j >= newArgs.length || from[j] >= 0 || !oldArgs[i].equals(newArgs[j])) return null;
@@ -499,6 +525,7 @@ final class Mixin1201 {
         d.append(')').append(Type.getReturnType(m.desc).getDescriptor());
         owner.remove(a);
         st.instanceStandIns.put(mixinClass + "." + m.name + m.desc, helperOwner + "|" + rule.helperName() + "|" + d);
+        st.standInInstanceTests.putIfAbsent(mixinClass, target);
         return true;
     }
 
@@ -972,6 +999,16 @@ final class Mixin1201 {
         if (!standInOwners.isEmpty()) {
             for (ClassNode c : nodes) for (MethodNode m : c.methods) for (org.objectweb.asm.tree.AbstractInsnNode in : m.instructions.toArray()) {
                 if (in instanceof org.objectweb.asm.tree.TypeInsnNode cast && cast.getOpcode() == org.objectweb.asm.Opcodes.CHECKCAST && standInOwners.contains(cast.desc)) { m.instructions.remove(cast); n++; }
+                // "x instanceof Accessor" would load the interface too (GTCEu asks it of ingredients): an interface out of its config was mixed into the
+                // target and nothing else, so the test is the target class, or the target's own test where the 1.21.1 class is wider than the 1.20.1 one
+                else if (in instanceof org.objectweb.asm.tree.TypeInsnNode io && io.getOpcode() == org.objectweb.asm.Opcodes.INSTANCEOF && st.droppedClasses.contains(io.desc)
+                        && st.standInInstanceTests.containsKey(io.desc)) {
+                    String test = st.standInInstanceTests.get(io.desc);
+                    int hash = test.indexOf('#');
+                    if (hash < 0) io.desc = test;
+                    else m.instructions.set(io, new org.objectweb.asm.tree.MethodInsnNode(org.objectweb.asm.Opcodes.INVOKESTATIC, test.substring(0, hash), test.substring(hash + 1), "(Ljava/lang/Object;)Z", false));
+                    n++;
+                }
                 // the frames still type the local as the interface: the verifier would load it to check the assignment
                 else if (in instanceof org.objectweb.asm.tree.FrameNode fr) {
                     for (List<Object> l : java.util.Arrays.asList(fr.local, fr.stack)) {
@@ -1023,6 +1060,77 @@ final class Mixin1201 {
      * {@code mc-calls.tsv} has the field's {@code $get$name} / {@code $set$name} rows (the helpers any other 1.20.1 class's reads and writes of it use), the
      * accessor leaves the interface and its call sites go to those helpers ({@link #redirectRetypedAccessors}). Returns the accessors replaced.
      */
+    /**
+     * Fields whose erased type 1.21.1 kept while the type arguments changed: Forge 1.20.1 patched the colour handler maps to be keyed by registry delegates
+     * ({@code Map<Holder.Reference<Block>, BlockColor>}), NeoForge 1.21.1 keys them by the block or item. Their accessors go to the {@code $get$} row like a
+     * retyped field's (a holder-keyed view).
+     */
+    static final java.util.Set<String> REKEYED_FIELDS = java.util.Set.of("net/minecraft/client/color/block/BlockColors.blockColors",
+            "net/minecraft/client/color/item/ItemColors.itemColors");
+
+    /**
+     * A mixin that adds a mod interface to a Minecraft class, where 1.21.1 gives that class an interface (NeoForge's extension interfaces) with a default
+     * method of the same name and descriptor: the class then inherits two defaults and every call of the method throws IncompatibleClassChangeError
+     * ("Conflicting default methods"; NeoForge 21 adopted a 1.20.1 library's attribute tooltip API as IAttributeExtension, and the library's own
+     * interface still adds its copies). The mixin gets an explicit public method that calls the mod interface's default ({@code Interface.super.m(...)}):
+     * in 1.20.1 that default was the only one, so the mod and everything calling the method behave as they did. Nothing is added when the target class or
+     * one of its super classes declares the method (a class method wins over defaults) or the mixin declares it itself. Returns the methods added.
+     */
+    static int resolveDefaultConflicts(ClassNode node, String target, Mc1201Hierarchy h) {
+        if ((node.access & org.objectweb.asm.Opcodes.ACC_INTERFACE) != 0 || node.interfaces == null || node.interfaces.isEmpty()) return 0;
+        if (!h.isMinecraft(target)) return 0;
+        java.util.Set<String> own = new java.util.HashSet<>();
+        for (MethodNode m : node.methods) own.add(m.name + m.desc);
+        int added = 0;
+        for (String iface : node.interfaces) {
+            ClassNode lib = h.modClass(iface);
+            if (lib == null || (lib.access & org.objectweb.asm.Opcodes.ACC_INTERFACE) == 0) continue;
+            for (MethodNode d : lib.methods) {
+                if ((d.access & (org.objectweb.asm.Opcodes.ACC_ABSTRACT | org.objectweb.asm.Opcodes.ACC_STATIC | org.objectweb.asm.Opcodes.ACC_PRIVATE)) != 0) continue;
+                if (d.name.startsWith("<") || !own.add(d.name + d.desc)) continue;
+                if (!inheritsInterfaceMethod(target, d.name + d.desc, h)) continue;
+                MethodNode bridge = new MethodNode(org.objectweb.asm.Opcodes.ACC_PUBLIC, d.name, d.desc, d.signature, null);
+                bridge.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+                int slot = 1;
+                for (Type a : Type.getArgumentTypes(d.desc)) {
+                    bridge.visitVarInsn(a.getOpcode(org.objectweb.asm.Opcodes.ILOAD), slot);
+                    slot += a.getSize();
+                }
+                bridge.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, iface, d.name, d.desc, true);
+                bridge.visitInsn(Type.getReturnType(d.desc).getOpcode(org.objectweb.asm.Opcodes.IRETURN));
+                bridge.visitMaxs(0, 0);
+                node.methods.add(bridge);
+                added++;
+            }
+        }
+        return added;
+    }
+
+    /** Whether the Minecraft class {@code target} gets the method {@code nameDesc} only from an interface of its 1.21.1 tree (no class declares it). */
+    static boolean inheritsInterfaceMethod(String target, String nameDesc, Mc1201Hierarchy h) {
+        List<String> interfaces = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String c = target; c != null && seen.add(c); ) {
+            McMembers1201.Members m = McMembers1201.get(c);
+            if (m != null && m.methods().contains(nameDesc)) return false;
+            List<String> sup = h.supers(c);
+            String next = null;
+            for (int i = 0; i < sup.size(); i++) {
+                if (i == 0 && !Boolean.TRUE.equals(h.isInterface(sup.get(0)))) next = sup.get(0);
+                else interfaces.add(sup.get(i));
+            }
+            c = next;
+        }
+        for (int i = 0; i < interfaces.size(); i++) {
+            String in = interfaces.get(i);
+            if (!seen.add(in)) continue;
+            McMembers1201.Members m = McMembers1201.get(in);
+            if (m != null && m.methods().contains(nameDesc)) return true;
+            interfaces.addAll(h.supers(in));
+        }
+        return false;
+    }
+
     static int standInRetypedAccessors(ClassNode node, String target, Mc1201Hierarchy h, Mc1201Tables t, Stats st) {
         if (!target.startsWith("net/minecraft/") || McMembers1201.get(target) == null) return 0;
         List<MethodNode> gone = new ArrayList<>();
@@ -1043,9 +1151,11 @@ final class Mixin1201 {
             boolean setter = args.length == 1 && Type.getReturnType(m.desc).getSort() == Type.VOID;
             String desc = setter ? args[0].getDescriptor() : args.length == 0 ? Type.getReturnType(m.desc).getDescriptor() : null;
             if (desc == null || desc.equals("J") || desc.equals("D")) continue;
-            // only a field 1.21.1 still has under this name with another type (a field it lacks entirely is not a retyping)
-            if (!Boolean.FALSE.equals(hasMember(target, field + ":" + desc, false, h, new java.util.HashSet<>()))
-                    || !Boolean.TRUE.equals(hasFieldNamed(target, field, h, new java.util.HashSet<>()))) continue;
+            // only a field 1.21.1 still has under this name with another type (a field it lacks entirely is not a retyping), or one whose type is the same
+            // class with other type arguments that Forge had patched (REKEYED_FIELDS)
+            boolean rekeyed = REKEYED_FIELDS.contains(target + "." + field);
+            if (!rekeyed && (!Boolean.FALSE.equals(hasMember(target, field + ":" + desc, false, h, new java.util.HashSet<>()))
+                    || !Boolean.TRUE.equals(hasFieldNamed(target, field, h, new java.util.HashSet<>())))) continue;
             Mc1201Tables.Call row = t.calls.get(target + (setter ? ".$set$" + field + "(" + desc + ")V" : ".$get$" + field + "()" + desc));
             if (row == null || row.helper().startsWith("=")) continue;
             String hdesc = row.helperDesc() != null ? row.helperDesc() : setter ? "(L" + target + ";" + desc + ")V" : "(L" + target + ";)" + desc;

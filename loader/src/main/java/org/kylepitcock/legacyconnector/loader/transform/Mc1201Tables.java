@@ -19,7 +19,8 @@ import java.util.Map;
  *   <li>{@code mc-members.tsv}: method and field renames;</li>
  *   <li>{@code mc-calls.tsv}: calls (and constructors) redirected to a static helper in {@link #HELPER_PACKAGE};</li>
  *   <li>{@code mc-fields.tsv}: static fields whose name or type changed;</li>
- *   <li>{@code mc-bridges.tsv}: methods a mod overrides whose signature changed (bridge method generation).</li>
+ *   <li>{@code mc-bridges.tsv}: methods a mod overrides whose signature changed (bridge method generation);</li>
+ *   <li>{@code mc-defaults.tsv}: methods 1.21.1 declares abstract that a 1.20.1 class never had to write (a static helper answers them).</li>
  * </ul>
  */
 public final class Mc1201Tables {
@@ -37,12 +38,20 @@ public final class Mc1201Tables {
     /** A changed override; argument tokens: index into the new parameters, {@code this}, {@code Helper.method@index}, or {@code Helper.method@this}. */
     record Bridge(String owner, String oldName, String oldDesc, String newName, String newDesc, List<String> args, String ret, int remember) {}
 
+    /**
+     * A method 1.21.1 declares abstract in {@code owner} (or no longer implements there) that a 1.20.1 subclass never wrote: concrete classes get it,
+     * answered by {@code helper} (static, receiver as Object first, then the parameters). {@code requires}: a method ({@code name+desc}) the class or a
+     * mod ancestor must declare for the default to apply (the helper calls it), or null.
+     */
+    record Default(String owner, String name, String desc, String helper, String requires) {}
+
     final Map<String, String> classes = new HashMap<>();
     /** key: owner.name+desc (desc "*" for any) to the new name. */
     final Map<String, String> members = new HashMap<>();
     final Map<String, Call> calls = new HashMap<>();
     final Map<String, Field> fields = new HashMap<>();
     final List<Bridge> bridges = new ArrayList<>();
+    final List<Default> defaults = new ArrayList<>();
     /** Overrides of methods that became final in 1.21.1: owner, name, descriptor, new name ({@code -}: no replacement, the override is disabled). */
     final List<String[]> overrides = new ArrayList<>();
     /** lib-lambdas.tsv: functional interface + sam name + old descriptor to its row (interface, sam, old descriptor, new descriptor, converters). */
@@ -83,6 +92,8 @@ public final class Mc1201Tables {
             out.add(b.newName());
         }
         for (String[] o : overrides) out.add(o[1]);
+        // Forge's Event members (forge-call-rewrites "@event." rules): a peer event class that declares one keeps its own (ForgeApiRewrites1201)
+        out.addAll(java.util.List.of("setCanceled", "isCanceled", "isCancelable", "setResult", "getResult", "hasResult", "getPhase"));
         return watched = out;
     }
 
@@ -164,6 +175,7 @@ public final class Mc1201Tables {
             for (var e : one.fields.entrySet()) t.fields.putIfAbsent(e.getKey(), e.getValue());
             for (var e : one.lambdas.entrySet()) t.lambdas.putIfAbsent(e.getKey(), e.getValue());
             t.bridges.addAll(one.bridges);
+            t.defaults.addAll(one.defaults);
             t.overrides.addAll(one.overrides);
         }
         t.classes.putAll(ForwardStage.composeRenames(classMaps));
@@ -235,6 +247,9 @@ public final class Mc1201Tables {
             List<String> args = f[5].equals("-") ? List.of() : List.of(f[5].split(","));
             t.bridges.add(new Bridge(f[0], f[1], f[2], f[3], f[4], args, f[6].equals("-") ? null : f[6], f[7].equals("-") ? -1 : Integer.parseInt(f[7])));
         }
+        for (String[] f : rows(stage, "mc-defaults.tsv", 4)) {
+            t.defaults.add(new Default(f[0], f[1], f[2], f[3], f.length > 4 && !f[4].equals("-") ? f[4] : null));
+        }
         return t;
     }
 
@@ -279,6 +294,8 @@ public final class Mc1201Tables {
         if (members.isEmpty()) return name;
         String r = members.get(owner + "." + name + desc);
         if (r == null) r = members.get(owner + "." + name + (desc.startsWith(":") ? ":*" : "*"));
+        // a bare name (an @Accessor's explicit value: no descriptor) may name a field
+        if (r == null && desc.equals("*")) r = members.get(owner + "." + name + ":*");
         return r != null ? r : name;
     }
 

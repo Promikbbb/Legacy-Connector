@@ -116,6 +116,8 @@ public final class AdvancementConverter1122 {
                 JsonObject i = d.getAsJsonObject("icon");
                 if (i.has("item")) {
                     List<String> ids = r.items(i.get("item").getAsString(), i.has("data") ? i.get("data").getAsInt() : 0);
+                    // no data: 1.12 drew subtype 0; an item without one (its subtypes start higher) shows its first subtype, not a barrier
+                    if (ids.isEmpty() && !i.has("data")) ids = r.items(i.get("item").getAsString(), null);
                     if (!ids.isEmpty()) id = ids.get(0);
                     else note("icon item " + i.get("item").getAsString() + " is unknown");
                 }
@@ -127,11 +129,23 @@ public final class AdvancementConverter1122 {
                 else out.addProperty(key, "");
             }
             if (d.has("frame") && d.get("frame").isJsonPrimitive()) out.addProperty("frame", d.get("frame").getAsString().toLowerCase(Locale.ROOT));
-            if (d.has("background") && d.get("background").isJsonPrimitive()) out.addProperty("background", r.resource(d.get("background").getAsString()));
+            if (d.has("background") && d.get("background").isJsonPrimitive()) out.addProperty("background", background(r.resource(d.get("background").getAsString())));
             for (String flag : new String[] {"show_toast", "announce_to_chat", "hidden"}) {
                 if (d.has(flag) && d.get(flag).isJsonPrimitive()) out.add(flag, d.get(flag));
             }
             return out;
+        }
+
+        /**
+         * A tab background: a vanilla texture named the 1.12 way ({@code minecraft:textures/blocks/planks_oak.png}) as 1.21.1 names it
+         * ({@code minecraft:textures/block/oak_planks.png}); the tab otherwise showed the missing texture. A mod's own texture keeps its path.
+         */
+        static String background(String id) {
+            String prefix = "minecraft:textures/";
+            if (!id.startsWith(prefix) || !id.endsWith(".png")) return id;
+            String path = id.substring(prefix.length(), id.length() - ".png".length());
+            if (!path.startsWith("blocks/") && !path.startsWith("items/")) return id;
+            return prefix + org.kylepitcock.legacyconnector.v1_12_2.VanillaTextures1122.modern(path) + ".png";
         }
 
         JsonObject rewards(JsonObject rw) {

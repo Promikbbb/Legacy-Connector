@@ -67,9 +67,59 @@ public class GenerationSettingsBuilder1182 extends BiomeGenerationSettings.Build
     }
 
     /** Forge's live feature list of a step (additions and removals change the biome). */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public List<Holder<PlacedFeature>> getFeatures(GenerationStep.Decoration step) {
-        if (target instanceof BiomeGenerationSettingsBuilder forge) return forge.getFeatures(step);
+        if (target instanceof BiomeGenerationSettingsBuilder forge) return (List) new FeatureList(forge.getFeatures(step));
         throw new UnsupportedOperationException("getFeatures of a plain generation builder");
+    }
+
+    /**
+     * Forge's live feature list of a step, taking what older mods add to it: 1.16/1.17's list held {@code Supplier<ConfiguredFeature>}s
+     * ({@code getFeatures(step).add(() -> feature)}), which become placed features as {@code addFeature} makes them (a decorated feature keeps its
+     * placement, the biome check follows).
+     */
+    static final class FeatureList extends java.util.AbstractList<Object> implements java.util.RandomAccess {
+        private final List<Holder<PlacedFeature>> list;
+
+        FeatureList(List<Holder<PlacedFeature>> list) {
+            this.list = list;
+        }
+
+        @SuppressWarnings("unchecked")
+        static Holder<PlacedFeature> holder(Object o) {
+            Object v = o instanceof Holder<?> ? o : o instanceof java.util.function.Supplier<?> s ? s.get() : o;
+            if (v instanceof Holder<?> h) return (Holder<PlacedFeature>) h;
+            if (v instanceof PlacedFeature p) return Holder.direct(p);
+            if (v instanceof net.minecraft.world.level.levelgen.feature.ConfiguredFeature<?, ?> c) {
+                return org.kylepitcock.legacyconnector.v1_17_1.world.Features1171.placed(c);
+            }
+            throw new ClassCastException("not a feature: " + (v == null ? "null" : v.getClass().getName()));
+        }
+
+        @Override
+        public Object get(int i) {
+            return list.get(i);
+        }
+
+        @Override
+        public int size() {
+            return list.size();
+        }
+
+        @Override
+        public Object set(int i, Object e) {
+            return list.set(i, holder(e));
+        }
+
+        @Override
+        public void add(int i, Object e) {
+            list.add(i, holder(e));
+        }
+
+        @Override
+        public Object remove(int i) {
+            return list.remove(i);
+        }
     }
 
     /** Forge's live carver list of a step. */

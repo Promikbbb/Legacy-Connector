@@ -139,6 +139,7 @@ public final class Tabs1192 {
 
     private static final Map<Class<?>, Overrides> OVERRIDES = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Optional<Method>> BLOCK_FILL = new ConcurrentHashMap<>();
+    private static final java.util.Set<Class<?>> UNLISTABLE = ConcurrentHashMap.newKeySet();
 
     private static Overrides overrides(Class<?> c) {
         return OVERRIDES.computeIfAbsent(c, k -> new Overrides(find(k, "fillItemCategory", 2), find(k, "allowedIn", 1), find(k, "getCreativeTabs", 0)));
@@ -148,7 +149,16 @@ public final class Tabs1192 {
     @Nullable
     static Method find(Class<?> c, String name, int params) {
         for (Class<?> k = c; k != null && k != Item.class && k != Block.class && k != Object.class; k = k.getSuperclass()) {
-            for (Method m : k.getDeclaredMethods()) {
+            Method[] declared;
+            try {
+                declared = k.getDeclaredMethods();
+            } catch (RuntimeException | LinkageError e) {
+                // a class with a client-only method (an item colour handler) cannot list its methods on a dedicated server: the dist cleaner refuses
+                // the client class its signature names. That class's own overrides are not found; its superclasses still are.
+                if (UNLISTABLE.add(k)) LOG.debug("1.19.2 creative tabs: cannot list the methods of {}: {}", k.getName(), e.toString());
+                continue;
+            }
+            for (Method m : declared) {
                 if (!m.getName().equals(name) || m.getParameterCount() != params || m.isBridge()) continue;
                 Class<?>[] p = m.getParameterTypes();
                 boolean ok = switch (name) {

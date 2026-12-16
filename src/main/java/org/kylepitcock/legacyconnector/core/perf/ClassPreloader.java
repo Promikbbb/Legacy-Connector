@@ -68,6 +68,9 @@ public final class ClassPreloader {
             LoggerFactory.getLogger("LegacyConnector/Perf").debug("class preload: could not list the legacy modules", e);
             return;
         }
+        // a dedicated server refuses client classes (RuntimeDistCleaner: one ERROR line and a transform each, 6538 in an ATM8 run): the preload is only
+        // a warm-up, so classes of client packages are left to load when the mod asks for them
+        if (dedicatedServer()) names.removeIf(ClassPreloader::clientPackage);
         long listed = System.nanoTime();
         awaitBootstrap(loader);
         long waited = System.nanoTime();
@@ -124,6 +127,19 @@ public final class ClassPreloader {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private static boolean dedicatedServer() {
+        try {
+            return net.neoforged.fml.loading.FMLEnvironment.dist.isDedicatedServer();
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    /** A class of a {@code client} package ({@code com.mod.client.ClientProxy}, {@code net.minecraft.client.*} stand-ins). */
+    static boolean clientPackage(String name) {
+        return name.contains(".client.");
     }
 
     /** A translated legacy jar ({@code .legacyconnector/cache/<name>.jar}, the synthesized API included). */

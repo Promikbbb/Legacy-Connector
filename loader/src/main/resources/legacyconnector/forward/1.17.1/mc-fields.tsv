@@ -628,3 +628,6 @@ net/minecraft/data/worldgen/Features	WARPED_FUNGI	Lnet/minecraft/world/level/lev
 net/minecraft/data/worldgen/Features	WARPED_FUNGI_PLANTED	Lnet/minecraft/world/level/levelgen/feature/ConfiguredFeature;	-	none-name	org/kylepitcock/legacyconnector/v1_17_1/world/VanillaFeatures1171.field
 net/minecraft/data/worldgen/Features	WEEPING_VINES	Lnet/minecraft/world/level/levelgen/feature/ConfiguredFeature;	-	none-name	org/kylepitcock/legacyconnector/v1_17_1/world/VanillaFeatures1171.field
 net/minecraft/data/worldgen/Features	WELL	Lnet/minecraft/world/level/levelgen/feature/ConfiguredFeature;	-	none-name	org/kylepitcock/legacyconnector/v1_17_1/world/VanillaFeatures1171.field
+# 1.16/1.17 flower features typed as AbstractFlowerFeature (1.18: plain patch features): a stand-in whose configured(config) is the game feature's
+net/minecraft/world/level/levelgen/feature/Feature	FLOWER	Lorg/kylepitcock/legacyconnector/v1_17_1/world/AbstractFlowerFeature1171;	-	none	org/kylepitcock/legacyconnector/v1_17_1/world/AbstractFlowerFeature1171.flower
+net/minecraft/world/level/levelgen/feature/Feature	NO_BONEMEAL_FLOWER	Lorg/kylepitcock/legacyconnector/v1_17_1/world/AbstractFlowerFeature1171;	-	none	org/kylepitcock/legacyconnector/v1_17_1/world/AbstractFlowerFeature1171.noBonemealFlower

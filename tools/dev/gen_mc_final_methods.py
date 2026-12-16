@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Writes loader/src/main/resources/legacyconnector/forward/1.20.1/mc-final-methods.txt.gz: the final instance methods of the Minecraft 1.21.1 + NeoForge
-classes that mod classes can extend (public or protected methods of public classes that are not final). Older versions left some of them open
+classes that mod classes can extend (public or protected methods of public classes). Older versions left some of them open
 (CropBlock.isMaxAge, LivingEntity.eat); a translated mod class that overrides one gets a `public-f` / `protected-f` line in its jar's access
-transformer (ClassShape1201), or the class fails to load ("overrides final method").
+transformer (ClassShape1201), or the class fails to load ("overrides final method"). Final classes count too: a mod class that extends one
+(a record such as MapDecoration, listed in mc-closed.txt.gz) has the class opened, but the record's final equals/hashCode/toString stay final.
 
 One line per method: owner TAB name+desc TAB public|protected.
 
@@ -59,7 +60,7 @@ def main():
             if not nm.endswith(".class") or not nm.startswith(PREFIXES): continue
             try: name, acc, methods = parse(z.read(nm))
             except Exception: continue
-            if acc & (ACC_INTERFACE | ACC_FINAL | ACC_ENUM) or not acc & ACC_PUBLIC: continue
+            if acc & (ACC_INTERFACE | ACC_ENUM) or not acc & ACC_PUBLIC: continue
             for macc, mname, mdesc in methods:
                 if not macc & ACC_FINAL or macc & (ACC_STATIC | ACC_PRIVATE | ACC_SYNTHETIC | ACC_BRIDGE) or mname.startswith("<"): continue
                 vis = "public" if macc & ACC_PUBLIC else "protected" if macc & ACC_PROTECTED else None

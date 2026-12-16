@@ -76,6 +76,7 @@ public final class Client1710 {
         LegacyKeyConflicts.register();
         LegacyArmorLayer.registerOverlayHiding();
         HudEvents1710.register();
+        ClientCommands1710.register();
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent e) ->
                 e.register(org.kylepitcock.legacyconnector.v1_7_10.dimension.LegacyDimensions.EFFECTS, new LegacyDimensionEffects()));
         modBus.addListener((net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent e) -> {

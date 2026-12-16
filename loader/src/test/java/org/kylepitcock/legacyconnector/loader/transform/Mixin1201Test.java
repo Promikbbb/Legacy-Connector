@@ -291,6 +291,49 @@ class Mixin1201Test implements Opcodes {
         assertTrue(helper, "the bridge calls the call table's helper with the receiver first");
     }
 
+    /** {@code x instanceof} a stood-in accessor interface (out of its config: loading it fails), the accessor of a removed field of the given target. */
+    private static org.objectweb.asm.tree.AbstractInsnNode instanceTestOfStoodInAccessor(String target, String field, String fieldDesc) {
+        ClassNode n = mixin("m/FieldAccessor", target);
+        n.access = ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT;
+        MethodNode get = new MethodNode(ACC_PUBLIC | ACC_ABSTRACT, "lc_get", "()" + fieldDesc, null, null);
+        AnnotationNode acc = new AnnotationNode("Lorg/spongepowered/asm/mixin/gen/Accessor;");
+        acc.values = new ArrayList<>(List.of("value", field));
+        get.invisibleAnnotations = new ArrayList<>(List.of(acc));
+        n.methods.add(get);
+        ClassNode caller = new ClassNode();
+        caller.version = V17; caller.access = ACC_PUBLIC; caller.name = "m/Caller"; caller.superName = "java/lang/Object";
+        MethodNode test = new MethodNode(ACC_PUBLIC | ACC_STATIC, "is", "(Ljava/lang/Object;)Z", null, null);
+        test.visitVarInsn(ALOAD, 0);
+        test.visitTypeInsn(INSTANCEOF, "m/FieldAccessor");
+        test.visitInsn(IRETURN);
+        test.visitMaxs(1, 1);
+        caller.methods.add(test);
+        Mixin1201.Stats st = new Mixin1201.Stats();
+
+        Mixin1201.apply(n, Map.of(), new Mc1201Hierarchy(), Mc1201Tables.get(), st);
+        Mixin1201.redirectStandIns(List.of(n, caller), st);
+
+        assertTrue(st.droppedClasses.contains("m/FieldAccessor"), "the interface keeps no annotation: out of the config");
+        return test.instructions.get(1);
+    }
+
+    /** GTCEu asks {@code ingredient instanceof StrictNBTIngredientAccessor}; Forge's class maps onto Ingredient, so the test is the strict ingredient's own. */
+    @Test
+    void instanceofOfAStoodInStrictIngredientAccessorAsksForTheStrictIngredient() {
+        var in = instanceTestOfStoodInAccessor("net/minecraft/world/item/crafting/Ingredient", "stack", "Lnet/minecraft/world/item/ItemStack;");
+        assertTrue(in instanceof org.objectweb.asm.tree.MethodInsnNode mi && mi.getOpcode() == INVOKESTATIC
+                && mi.owner.equals("org/kylepitcock/legacyconnector/v1_20_1/migrate/Round6Compat") && mi.name.equals("isStrictIngredient")
+                && mi.desc.equals("(Ljava/lang/Object;)Z"), "instanceof becomes the strict-ingredient test, not a test of Ingredient: " + in);
+    }
+
+    /** Elsewhere the interface was mixed into its target and nothing else: {@code instanceof} it is {@code instanceof} the target. */
+    @Test
+    void instanceofOfAStoodInAccessorTestsItsTarget() {
+        var in = instanceTestOfStoodInAccessor("net/minecraft/server/level/WorldGenRegion", "structureManager", "Lnet/minecraft/world/level/StructureManager;");
+        assertTrue(in instanceof org.objectweb.asm.tree.TypeInsnNode ti && ti.getOpcode() == INSTANCEOF && ti.desc.equals("net/minecraft/server/level/WorldGenRegion"),
+                "instanceof tests the accessor's target: " + in);
+    }
+
     /** An instance {@code @Invoker} of a method that was static in 1.20.1 (an {@code @static} row): the call drops the receiver and calls the helper. */
     @Test
     void instanceInvokerOfAStaticMethodCallsTheHelperWithoutTheReceiver() {
@@ -1036,5 +1079,41 @@ class Mixin1201Test implements Opcodes {
         AnnotationNode a = new AnnotationNode("Lorg/spongepowered/asm/mixin/gen/Accessor;");
         a.values = new ArrayList<>(List.of("value", field));
         return a;
+    }
+
+    /** ATM9: an accessor of FoodProperties.effects (a mutable list of Forge's Pair form in 1.20.1, same descriptor in 1.21.1) goes to the list view. */
+    @Test
+    void anAccessorOfTheFoodEffectsListGoesToTheView() {
+        ClassNode n = mixin("m/FoodAccessor", "net/minecraft/world/food/FoodProperties");
+        n.access = ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT;
+        MethodNode get = new MethodNode(ACC_PUBLIC | ACC_ABSTRACT, "getEffectSupplierList", "()Ljava/util/List;", null, null);
+        AnnotationNode acc = new AnnotationNode("Lorg/spongepowered/asm/mixin/gen/Accessor;");
+        acc.values = new ArrayList<>(List.of("value", "effects"));
+        get.invisibleAnnotations = new ArrayList<>(List.of(acc));
+        n.methods.add(get);
+        Mixin1201.Stats st = new Mixin1201.Stats();
+
+        Mixin1201.apply(n, Map.of(), new Mc1201Hierarchy(), Mc1201Tables.get(), st);
+
+        String helper = st.instanceStandIns.get("m/FoodAccessor.getEffectSupplierList()Ljava/util/List;");
+        assertEquals("org/kylepitcock/legacyconnector/v1_20_1/migrate/LegacyFoodFields|effects|(Lnet/minecraft/world/food/FoodProperties;)Ljava/util/List;", helper);
+    }
+
+    @Test
+    void anAccessorOfTheConfigSpecChildConfigGoesToTheLoadedFile() {
+        ClassNode n = mixin("m/SpecAccessor", "net/neoforged/neoforge/common/ModConfigSpec");
+        n.access = ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT;
+        MethodNode get = new MethodNode(ACC_PUBLIC | ACC_ABSTRACT, "getChildConfig", "()Lcom/electronwill/nightconfig/core/Config;", null, null);
+        AnnotationNode acc = new AnnotationNode("Lorg/spongepowered/asm/mixin/gen/Accessor;");
+        acc.values = new ArrayList<>(List.of("value", "childConfig"));
+        get.invisibleAnnotations = new ArrayList<>(List.of(acc));
+        n.methods.add(get);
+        Mixin1201.Stats st = new Mixin1201.Stats();
+
+        Mixin1201.apply(n, Map.of(), new Mc1201Hierarchy(), Mc1201Tables.get(), st);
+
+        assertEquals("org/kylepitcock/legacyconnector/v1_20_1/migrate/ForgeConfigInternals1201|childConfig|"
+                + "(Lnet/neoforged/neoforge/common/ModConfigSpec;)Lcom/electronwill/nightconfig/core/Config;",
+                st.instanceStandIns.get("m/SpecAccessor.getChildConfig()Lcom/electronwill/nightconfig/core/Config;"));
     }
 }

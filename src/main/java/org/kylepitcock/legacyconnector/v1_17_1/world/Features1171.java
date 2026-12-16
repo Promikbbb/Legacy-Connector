@@ -91,6 +91,14 @@ public final class Features1171 {
         return new ConfiguredFeature(feature, config);
     }
 
+    /** 1.16/1.17 {@code new SpringConfiguration(fluid, requiresBlockBelow, rockCount, holeCount, Set<Block> validBlocks)}: 1.18 takes the blocks as a holder set. */
+    @SuppressWarnings("deprecation")
+    public static net.minecraft.core.HolderSet<net.minecraft.world.level.block.Block> blockSet(java.util.Set<?> blocks) {
+        List<Holder<net.minecraft.world.level.block.Block>> holders = new ArrayList<>();
+        if (blocks != null) for (Object b : blocks) if (b instanceof net.minecraft.world.level.block.Block block) holders.add(block.builtInRegistryHolder());
+        return net.minecraft.core.HolderSet.direct(holders);
+    }
+
     /** {@code configuredFeature.decorated(decorator)}: the decorator's positions, then the feature's own decoration at each (one flat list). */
     public static ConfiguredFeature<?, ?> decorated(ConfiguredFeature<?, ?> feature, ConfiguredDecorator1171 decorator) {
         if (feature.feature() == DecoratedFeature1171.INSTANCE && feature.config() instanceof DecoratedFeature1171.Config inner) {
@@ -151,6 +159,8 @@ public final class Features1171 {
 
     /** A 1.17 configured feature as a placed feature: its decoration (if any), then (for a biome's own list) the biome check. */
     static Holder<PlacedFeature> placed(ConfiguredFeature<?, ?> feature, boolean biomeCheck) {
+        // a feature whose mod class failed to load (null): refused here, where the mod adds it, not when a chunk places it
+        if (feature == null || feature.feature() == null) throw new IllegalStateException("a configured feature without a feature (its class did not load)");
         List<PlacementModifier> modifiers = new ArrayList<>();
         Holder<ConfiguredFeature<?, ?>> inner;
         if (feature.feature() == DecoratedFeature1171.INSTANCE && feature.config() instanceof DecoratedFeature1171.Config decorated) {
@@ -159,8 +169,9 @@ public final class Features1171 {
         } else {
             inner = Holder.direct(feature);
         }
+        if (inner.value() == null || inner.value().feature() == null) throw new IllegalStateException("a decorated feature without a feature (its class did not load)");
         if (biomeCheck) modifiers.add(BiomeFilter.biome());
-        return Holder.direct(new PlacedFeature(inner, List.copyOf(modifiers)));
+        return Holder.direct(org.kylepitcock.legacyconnector.v1_16_5.world.TwinOres1165.adaptPlacedFeature(inner, modifiers));
     }
 
     /**

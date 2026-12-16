@@ -1,0 +1,4 @@
+# Value types a stage widened to an interface the old class implements: old class, interface (host names). WidenedTypes rewrites the mod's code to the
+# interface where it used the class as a value type; the class stays a super class. 1.19.4: brain tasks are BehaviorControl (GateBehavior, RunOne and
+# BehaviorBuilder's tasks are no Behavior any more).
+net/minecraft/world/entity/ai/behavior/Behavior	net/minecraft/world/entity/ai/behavior/BehaviorControl

@@ -14,6 +14,7 @@ class AdvancementConverter1122Test {
     private static final AdvancementConverter1122.Resolver R = new AdvancementConverter1122.Resolver() {
         public List<String> items(String id, Integer data) {
             if (id.equals("mod:missing")) return List.of();
+            if (id.equals("mod:shard")) return data == null ? List.of("mod:shard_3") : List.of(); // subtypes start at 3
             String base = id.toLowerCase();
             if (data != null) return List.of(data == 0 ? base : base + "_" + data);
             return base.equals("mod:gem") ? List.of("mod:gem", "mod:gem_1", "mod:gem_2") : List.of(base);
@@ -210,5 +211,21 @@ class AdvancementConverter1122Test {
         assertEquals("mod:cast_spell", m.getAsJsonObject("conditions").get("trigger").getAsString());
         assertEquals("fire", m.getAsJsonObject("conditions").getAsJsonObject("conditions").get("spell").getAsString());
         assertEquals(0, criterion(r, "n").getAsJsonObject("conditions").getAsJsonObject("conditions").size());
+    }
+
+    @Test
+    void anIconWithoutSubtypeZeroShowsItsFirstSubtype() {
+        var r = convert("{\"display\":{\"icon\":{\"item\":\"mod:shard\"},\"title\":\"t\",\"description\":\"d\"},\"criteria\":{}}");
+        assertEquals("mod:shard_3", r.json.getAsJsonObject("display").getAsJsonObject("icon").get("id").getAsString());
+    }
+
+    @Test
+    void vanillaBackgroundsUseTheModernTextureNames() {
+        var r = convert("{\"display\":{\"icon\":{\"item\":\"mod:gem\"},\"title\":\"t\",\"description\":\"d\","
+                + "\"background\":\"minecraft:textures/blocks/planks_oak.png\"},\"criteria\":{}}");
+        assertEquals("minecraft:textures/block/oak_planks.png", r.json.getAsJsonObject("display").get("background").getAsString());
+        var own = convert("{\"display\":{\"icon\":{\"item\":\"mod:gem\"},\"title\":\"t\",\"description\":\"d\","
+                + "\"background\":\"mod:textures/blocks/cheese.png\"},\"criteria\":{}}");
+        assertEquals("mod:textures/blocks/cheese.png", own.json.getAsJsonObject("display").get("background").getAsString());
     }
 }

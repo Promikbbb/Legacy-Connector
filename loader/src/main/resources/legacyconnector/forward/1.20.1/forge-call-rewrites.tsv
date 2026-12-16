@@ -44,6 +44,10 @@ net/neoforged/bus/api/IEventBus.addGenericListener(Ljava/lang/Class;Lnet/neoforg
 @event.setResult(Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;)V	eventSetResult
 @event.getResult()Llegacyconnector/v1_20_1/net/minecraftforge/eventbus/api/Event$Result;	eventGetResult
 @event.hasResult()Z	eventHasResult
+# Forge's VanillaPacketSplitter: NeoForge splits oversized packets on the connection, the packet goes on whole
+net/neoforged/neoforge/network/filters/VanillaPacketSplitter.appendPackets(Lnet/minecraft/network/ConnectionProtocol;Lnet/minecraft/network/protocol/PacketFlow;Lnet/minecraft/network/protocol/Packet;Ljava/util/List;)V	Tail.vanillaPacketSplitterAppend
+# Forge's Event.getPhase() (the priority being dispatched): a @SubscribeEvent method's own priority (ForgeApiRewrites1201), elsewhere NORMAL
+@event.getPhase()Lnet/neoforged/bus/api/EventPriority;	eventGetPhase
 # milestone 2: NBT/packet/capability signatures that moved to registry-aware or component-based forms
 net/neoforged/neoforge/items/ItemStackHandler.serializeNBT()Lnet/minecraft/nbt/CompoundTag;	itemHandlerSerialize
 net/neoforged/neoforge/items/ItemStackHandler.deserializeNBT(Lnet/minecraft/nbt/CompoundTag;)V	itemHandlerDeserialize
@@ -171,6 +175,7 @@ java/lang/reflect/Field.setInt(Ljava/lang/Object;I)V	Early.fieldSetInt
 java/lang/reflect/Method.invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;	Early.methodInvoke
 # reflection-only mods: a Minecraft constructor 1.21.1 made private; proxies of library interfaces (undeclared failures, attribute map keys)
 java/lang/Class.getConstructor([Ljava/lang/Class;)Ljava/lang/reflect/Constructor;	Early.classGetConstructor
+java/lang/Class.getDeclaredConstructor([Ljava/lang/Class;)Ljava/lang/reflect/Constructor;	Early.classGetDeclaredConstructor
 java/lang/Class.getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;	Early.classGetDeclaredField
 # a mod's @Mod annotation, which the translator moved to the generated <Main>_LcModEntry, read from the main class (LibX's ModX)
 java/lang/Class.getAnnotation(Ljava/lang/Class;)Ljava/lang/annotation/Annotation;	Early.classGetAnnotation
@@ -194,6 +199,8 @@ net/neoforged/fml/ModList.getModContainerByObject(Ljava/lang/Object;)Ljava/util/
 net/neoforged/fml/loading/FMLLoader.getLaunchHandler()Lnet/neoforged/fml/loading/targets/CommonLaunchHandler;	Early.launchHandler
 # a translated jar is a released build: FMLLoader.isProduction() is true for it, also in a development run of the layer
 net/neoforged/fml/loading/FMLLoader.isProduction()Z	Early.isProduction
+# a register under a registry 1.21.1 made data driven (enchantments) registers into the layer's legacy registry
+net/neoforged/neoforge/registries/DeferredRegister.create(Lnet/minecraft/resources/ResourceKey;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredRegister;	createDeferredKey
 net/neoforged/neoforge/registries/DeferredRegister.createOptional(Lnet/minecraft/resources/ResourceKey;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredRegister;	createDeferredOptional
 net/neoforged/neoforge/registries/DeferredRegister.createOptional(Lnet/minecraft/resources/ResourceLocation;Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredRegister;	createDeferredOptional
 net/neoforged/neoforge/registries/DeferredHolder.lazyMap(Ljava/util/function/Function;)Ljava/util/function/Supplier;	holderLazyMap
@@ -238,7 +245,26 @@ java/io/File.listFiles()[Ljava/io/File;	Tail.fileListFiles
 java/io/File.listFiles(Ljava/io/FileFilter;)[Ljava/io/File;	Tail.fileListFiles
 java/io/File.listFiles(Ljava/io/FilenameFilter;)[Ljava/io/File;	Tail.fileListFiles
 java/nio/file/Files.list(Ljava/nio/file/Path;)Ljava/util/stream/Stream;	Tail.filesList
-# DataPackRegistryEvent.NewRegistry.dataPackRegistry(key, codec, networkCodec): a 1.21.1 client reads known packs' JSON with the network codec; sync with the full codec
+# DataPackRegistryEvent.NewRegistry.dataPackRegistry(key, codec, networkCodec): keeps the network codec and sends the registry in full, as 1.20.1 did (a 1.21.1 client would read known packs' JSON with it)
 net/neoforged/neoforge/registries/DataPackRegistryEvent$NewRegistry.dataPackRegistry(Lnet/minecraft/resources/ResourceKey;Lcom/mojang/serialization/Codec;Lcom/mojang/serialization/Codec;)V	Tail.dataPackRegistryFullSync
 # ForgeHooks.loadLootTable(gson, name, json, custom): read through the 1.21.1 loot table codec
 net/neoforged/neoforge/common/CommonHooks.loadLootTable(Lcom/google/gson/Gson;Lnet/minecraft/resources/ResourceLocation;Lcom/google/gson/JsonElement;Z)Lnet/minecraft/world/level/storage/loot/LootTable;	Tail.loadLootTable
+# --- 2026-12-15 member audit: Forge's writeRegistryIdUnsafe overload taking the entry's key
+net/minecraft/network/FriendlyByteBuf.writeRegistryIdUnsafe(Llegacyconnector/v1_20_1/net/minecraftforge/registries/IForgeRegistry;Lnet/minecraft/resources/ResourceLocation;)V	writeRegistryIdUnsafeKey
+
+# member audit, part 2: cancellation results of the interact events that lost them, LivingBreatheEvent.canRefillAir
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickEmpty.setCancellationResult(Lnet/minecraft/world/InteractionResult;)V	Tail.interactSetCancellationResult
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent.getCancellationResult()Lnet/minecraft/world/InteractionResult;	Tail.interactGetCancellationResult
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickEmpty.getCancellationResult()Lnet/minecraft/world/InteractionResult;	Tail.interactGetCancellationResult
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickEmpty.getCancellationResult()Lnet/minecraft/world/InteractionResult;	Tail.interactGetCancellationResult
+net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickBlock.getCancellationResult()Lnet/minecraft/world/InteractionResult;	Tail.interactGetCancellationResult
+net/neoforged/neoforge/event/entity/living/LivingBreatheEvent.setCanRefillAir(Z)V	Tail.breatheSetCanRefillAir
+net/neoforged/neoforge/event/entity/living/LivingBreatheEvent.canRefillAir()Z	Tail.breatheCanRefillAir
+# --- ATM 9 link audit (2026-12-16): config API members NeoForge 1.21.1 lacks ---
+net/neoforged/neoforge/common/ModConfigSpec.getRaw(Ljava/lang/String;)Ljava/lang/Object;	specGetRaw
+net/neoforged/neoforge/common/ModConfigSpec.getRaw(Ljava/util/List;)Ljava/lang/Object;	specGetRaw
+net/neoforged/fml/config/IConfigSpec.get(Ljava/util/List;)Ljava/lang/Object;	configSpecGet
+net/neoforged/neoforge/common/ModConfigSpec.correct(Lcom/electronwill/nightconfig/core/CommentedConfig;)I	specCorrect
+net/neoforged/fml/config/ModConfig.acceptSyncedConfig([B)V	modConfigAcceptSynced
+java/lang/Class.forName(Ljava/lang/String;)Ljava/lang/Class;	Early.classForName
+net/neoforged/neoforge/common/conditions/ICondition.shouldRegisterEntry(Lcom/google/gson/JsonElement;)Z	conditionsShouldRegisterEntry

@@ -190,7 +190,10 @@ public final class CritCompat {
                     Object instance = createFinal.invoke(trigger, json, new LegacyDeserializationContext(net.minecraft.resources.ResourceLocation.parse(name)));
                     return com.mojang.serialization.DataResult.success(com.mojang.datafixers.util.Pair.of(instance, ops.empty()));
                 } catch (ReflectiveOperationException | RuntimeException e) {
-                    return com.mojang.serialization.DataResult.error(() -> "Cannot read the conditions of trigger " + name + ": " + e);
+                    // the trigger's own exception, not the reflective wrapper around it
+                    Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
+                    return com.mojang.serialization.DataResult.error(() -> "Cannot read the conditions of trigger " + name + ": " + cause
+                            + (cause.getStackTrace().length > 0 ? " at " + cause.getStackTrace()[0] : ""));
                 } finally {
                     CURRENT.set(before);
                     if (before == null) CURRENT.remove();

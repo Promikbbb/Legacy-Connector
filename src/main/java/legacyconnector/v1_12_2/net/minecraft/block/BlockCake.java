@@ -82,7 +82,7 @@ public class BlockCake extends Block {
 
     @Override
     public Item getItemDropped(IBlockState state, Random rand, int fortune) {
-        return null;
+        return legacyconnector.v1_12_2.net.minecraft.init.Items.AIR;
     }
 
     @Override

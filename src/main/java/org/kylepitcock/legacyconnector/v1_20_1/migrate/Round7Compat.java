@@ -50,6 +50,8 @@ public final class Round7Compat {
             // Item.maxDamage / maxStackSize became default data components: a stand-in field the rewritten Field.get/set turn into the component
             java.lang.reflect.Field component = legacyconnector.v1_20_1.ComponentFields1201.find(clazz, name);
             if (component != null) return component;
+            // Forge's ForgeConfigSpec.childConfig: the stand-in the rewritten Field.get answers with the loaded config
+            if (ForgeConfigInternals1201.isChildConfig(clazz, name)) return ForgeConfigInternals1201.childConfigField();
             java.lang.reflect.Field standIn = org.kylepitcock.legacyconnector.v1_16_5.migrate.ReflectedFields1165.standIn(clazz, name);
             if (standIn != null) return standIn;
             if (clazz != null && clazz.getName().startsWith("net.neoforged.bus.")) {

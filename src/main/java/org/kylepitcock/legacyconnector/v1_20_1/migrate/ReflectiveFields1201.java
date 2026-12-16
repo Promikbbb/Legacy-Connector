@@ -45,6 +45,18 @@ public final class ReflectiveFields1201 {
             if ("recipes".equals(name)) return LegacyRecipeMaps.recipes(manager);
             if ("byName".equals(name)) return LegacyRecipeMaps.byName(manager);
         }
+        // loot fields that were arrays in 1.20.1 and are lists now: the array form the direct field reads already get (mc-calls.tsv rows)
+        if (instance instanceof net.minecraft.world.level.storage.loot.LootPool pool) {
+            if ("entries".equals(name)) return Round6Compat.poolEntries(pool);
+            if ("conditions".equals(name)) return Round11Compat.poolConditions(pool);
+        }
+        if (instance instanceof net.minecraft.world.level.storage.loot.LootTable table && "functions".equals(name)) return Round11Compat.tableFunctions(table);
+        if (instance instanceof net.minecraft.world.level.storage.loot.entries.LootPoolSingletonContainer single && "functions".equals(name)) {
+            return Round11Compat.entryFunctions(single);
+        }
+        if (instance instanceof net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer entry && "conditions".equals(name)) {
+            return Round11Compat.entryConditions(entry);
+        }
         return null;
     }
 }
